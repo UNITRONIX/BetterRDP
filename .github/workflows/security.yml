@@ -20,13 +20,8 @@ jobs:
         with:
           global-json-file: global.json
       - name: Fail on high or critical advisories
-        shell: bash
-        run: |
-          dotnet restore BetterRDP.sln --nologo \
-            -p:NuGetAudit=true \
-            -p:NuGetAuditMode=all \
-            -p:NuGetAuditLevel=high \
-            -p:WarningsAsErrors="NU1903;NU1904"
+        shell: pwsh
+        run: dotnet restore BetterRDP.sln --nologo -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high -p:WarningsAsErrors=NU1903%3BNU1904
       - name: List vulnerable packages
         run: dotnet list BetterRDP.sln package --vulnerable --include-transitive
         continue-on-error: true
