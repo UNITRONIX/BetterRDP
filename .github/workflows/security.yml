@@ -19,12 +19,28 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Fail on high or critical advisories
+      - name: Restore packages
+        run: dotnet restore BetterRDP.sln --nologo
+      - name: List all vulnerable packages
         shell: pwsh
-        run: dotnet restore BetterRDP.sln --nologo -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high -p:WarningsAsErrors=NU1903%3BNU1904
-      - name: List vulnerable packages
-        run: dotnet list BetterRDP.sln package --vulnerable --include-transitive
-        continue-on-error: true
+        run: |
+          Write-Host "Listing every vulnerable package (direct and transitive) before the fail gate."
+          dotnet list BetterRDP.sln package --vulnerable --include-transitive
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+      - name: Fail on any NuGet advisory
+        shell: pwsh
+        run: |
+          dotnet restore BetterRDP.sln --nologo `
+            -p:NuGetAudit=true `
+            -p:NuGetAuditMode=all `
+            -p:NuGetAuditLevel=low `
+            -p:WarningsAsErrors=NU1901%3BNU1902%3BNU1903%3BNU1904
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "NuGet reported package advisories. See the list above for every finding."
+            exit $LASTEXITCODE
+          }
 
   dependency-review:
     name: Dependency review
@@ -33,6 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: low
+          show-openssf-scorecard: true
 
   codeql:
     name: CodeQL
@@ -46,6 +65,62 @@ jobs:
       - uses: github/codeql-action/init@v3
         with:
           languages: csharp
+          queries: security-extended,security-and-quality
       - name: Build
         run: dotnet build BetterRDP.sln -c Release --nologo
-      - uses: github/codeql-action/analyze@v3
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          output: sarif-results
+          upload: always
+      - name: Print and fail on CodeQL findings
+        shell: pwsh
+        run: |
+          $sarifs = Get-ChildItem -Path sarif-results -Filter *.sarif -Recurse -ErrorAction SilentlyContinue
+          if (-not $sarifs) {
+            Write-Host "No SARIF files were produced."
+            exit 0
+          }
+
+          $total = 0
+          foreach ($file in $sarifs) {
+            Write-Host "=== $($file.Name) ==="
+            $doc = Get-Content -Raw -Path $file.FullName | ConvertFrom-Json
+            foreach ($run in @($doc.runs)) {
+              $results = @($run.results)
+              if ($results.Count -eq 0) {
+                Write-Host "No findings in this run."
+                continue
+              }
+
+              $rules = @{}
+              foreach ($rule in @($run.tool.driver.rules)) {
+                if ($null -ne $rule.id) {
+                  $rules[$rule.id] = $rule
+                }
+              }
+
+              foreach ($result in $results) {
+                $total++
+                $rule = $rules[$result.ruleId]
+                $name = if ($rule.shortDescription.text) { $rule.shortDescription.text } else { $result.ruleId }
+                $level = if ($result.level) { $result.level } else { "warning" }
+                $msg = $result.message.text
+                $loc = ""
+                if ($result.locations -and $result.locations[0].physicalLocation) {
+                  $phys = $result.locations[0].physicalLocation
+                  $path = $phys.artifactLocation.uri
+                  $line = $phys.region.startLine
+                  $loc = "${path}:${line}"
+                }
+                Write-Host ("[{0}] {1} ({2}) {3}" -f $level, $result.ruleId, $name, $loc)
+                Write-Host "  $msg"
+              }
+            }
+          }
+
+          Write-Host "Total CodeQL findings: $total"
+          if ($total -gt 0) {
+            Write-Error "CodeQL reported $total finding(s). Fix them or triage in the Security tab."
+            exit 1
+          }
