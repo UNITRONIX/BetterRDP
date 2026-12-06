@@ -3,7 +3,10 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <AssemblyName>BetterRDP</AssemblyName>
     <RootNamespace>BetterRDP.HostApp</RootNamespace>
+    <Product>BetterRDP</Product>
+    <AssemblyTitle>BetterRDP</AssemblyTitle>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -14,6 +17,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>Assets\BetterRDP.ico</ApplicationIcon>
     <ApplicationTitle>BetterRDP</ApplicationTitle>
     <Description>Panel administracyjny sesji RDP na stacji roboczej.</Description>
     <Company>UNITRONIX</Company>
@@ -26,10 +30,14 @@
 
   <ItemGroup>
     <Content Include="Assets\AppIcon.png" />
+    <Content Include="Assets\BetterRDP.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7705" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />

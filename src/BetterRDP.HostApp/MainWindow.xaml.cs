@@ -8,6 +8,7 @@ using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Windows.Graphics;
 using WinRT.Interop;
 
@@ -16,7 +17,10 @@ namespace BetterRDP.HostApp;
 public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<string, Page> _pages = new(StringComparer.Ordinal);
+    private AppWindow? _appWindow;
     private bool _navigationReady;
+    private bool _exitRequested;
+    private bool _trayReady;
 
     public MainWindow()
     {
@@ -27,6 +31,7 @@ public sealed partial class MainWindow : Window
         var settings = App.Services.GetRequiredService<IAppSettingsStore>().Load();
         App.Services.GetRequiredService<IThemeApplier>().Apply(settings.Theme);
         Resize();
+        ConfigureWindowChrome();
         Activated += OnFirstActivated;
     }
 
@@ -38,6 +43,8 @@ public sealed partial class MainWindow : Window
         {
             Nav.SelectedItem = Nav.MenuItems[0];
         }
+
+        EnsureTray();
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -90,7 +97,113 @@ public sealed partial class MainWindow : Window
         }
 
         var scale = dpi / 96.0;
-        AppWindow.GetFromWindowId(windowId).Resize(new SizeInt32((int)(1320 * scale), (int)(860 * scale)));
+        _appWindow = AppWindow.GetFromWindowId(windowId);
+        _appWindow.Resize(new SizeInt32((int)(1320 * scale), (int)(860 * scale)));
+    }
+
+    private void ConfigureWindowChrome()
+    {
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "BetterRDP.ico");
+        _appWindow ??= AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)));
+        if (File.Exists(iconPath))
+        {
+            _appWindow.SetIcon(iconPath);
+        }
+
+        _appWindow.Closing += OnClosing;
+    }
+
+    private void EnsureTray()
+    {
+        if (_trayReady)
+        {
+            return;
+        }
+
+        _trayReady = true;
+        try
+        {
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "BetterRDP.ico");
+            if (File.Exists(iconPath))
+            {
+                AppTrayIcon.Icon?.Dispose();
+                AppTrayIcon.Icon = new System.Drawing.Icon(iconPath, 32, 32);
+            }
+
+            var show = new XamlUICommand();
+            show.ExecuteRequested += (_, _) => DispatcherQueue.TryEnqueue(ShowFromTrayCore);
+            var exit = new XamlUICommand();
+            exit.ExecuteRequested += (_, _) => DispatcherQueue.TryEnqueue(ExitFromTrayCore);
+
+            var menu = new MenuFlyout();
+            menu.Items.Add(new MenuFlyoutItem { Text = "Pokaż", Command = show });
+            menu.Items.Add(new MenuFlyoutItem { Text = "Zamknij aplikację", Command = exit });
+
+            AppTrayIcon.LeftClickCommand = show;
+            AppTrayIcon.DoubleClickCommand = show;
+            AppTrayIcon.ContextFlyout = menu;
+            AppTrayIcon.ForceCreate(enablesEfficiencyMode: false);
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                File.AppendAllText(
+                    Path.Combine(AppContext.BaseDirectory, "betterrdp-startup.log"),
+                    $"{DateTimeOffset.Now:o} tray failed: {ex}{Environment.NewLine}");
+            }
+            catch
+            {
+                // Ignore logging failures.
+            }
+        }
+    }
+
+    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_exitRequested)
+        {
+            try
+            {
+                AppTrayIcon.Dispose();
+            }
+            catch
+            {
+                // Ignore tray teardown failures during exit.
+            }
+
+            return;
+        }
+
+        args.Cancel = true;
+        sender.Hide();
+    }
+
+    private void ShowFromTrayCore()
+    {
+        if (_appWindow?.Presenter is OverlappedPresenter presenter &&
+            presenter.State == OverlappedPresenterState.Minimized)
+        {
+            presenter.Restore();
+        }
+
+        _appWindow?.Show();
+        Activate();
+    }
+
+    private void ExitFromTrayCore()
+    {
+        _exitRequested = true;
+        try
+        {
+            AppTrayIcon.Dispose();
+        }
+        catch
+        {
+            // Ignore tray teardown failures during exit.
+        }
+
+        Close();
     }
 
     [DllImport("user32.dll")]

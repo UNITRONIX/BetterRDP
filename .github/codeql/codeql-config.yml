@@ -1,0 +1,7 @@
+name: BetterRDP CodeQL
+queries:
+  - uses: security-extended
+paths-ignore:
+  - "**/obj/**"
+  - "**/bin/**"
+  - "**/artifacts/**"

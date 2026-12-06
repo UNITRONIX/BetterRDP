@@ -8,7 +8,7 @@ dotnet build src\BetterRDP.HostApp\BetterRDP.HostApp.csproj -c Release
 powershell -File scripts\publish-host.ps1
 ```
 
-The publish folder is `artifacts\host`. Run `BetterRDP.HostApp.exe` from an elevated prompt (the manifest asks for administrator). Windows shows a UAC prompt.
+The publish folder is `artifacts\host`. Run `BetterRDP.exe` from an elevated prompt (the manifest asks for administrator). Windows shows a UAC prompt.
 
 ## GitHub Actions
 
