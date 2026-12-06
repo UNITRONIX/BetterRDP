@@ -32,6 +32,8 @@ powershell -File scripts/publish-host.ps1
 
 The v1 app manages sessions, users, and connection files. The concurrent-session engine is not included yet.
 
+Day-to-day work and test commits go on `dev`. `main` stays the default branch and holds stable releases, updated by merging `dev`.
+
 ---
 
 ## Why BetterRDP

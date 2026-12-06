@@ -6,6 +6,10 @@
     <ScrollViewer>
         <StackPanel Padding="28,8,28,24" Spacing="16" MaxWidth="640" HorizontalAlignment="Left">
             <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Ustawienia" />
+            <TextBlock
+                Opacity="0.7"
+                Text="Przycisk zamknięcia chowa okno do zasobnika systemowego. Aplikacja działa dalej w tle. Pełne wyjście jest w menu ikony BetterRDP."
+                TextWrapping="Wrap" />
             <InfoBar
                 IsClosable="False"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
