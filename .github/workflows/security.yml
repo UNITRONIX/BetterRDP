@@ -19,8 +19,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Restore
+        run: dotnet restore BetterRDP.sln --nologo
       - name: List vulnerable packages
         run: dotnet list BetterRDP.sln package --vulnerable --include-transitive
+        continue-on-error: true
       - name: Fail on high or critical advisories
         shell: bash
         run: |
