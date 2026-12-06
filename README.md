@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="docs/assets/readme/hero-banner.png" alt="BetterRDP — Multiple RDP sessions on one PC" width="100%">
+<img src="docs/assets/readme/hero.png" alt="BetterRDP — Multiple RDP sessions on one PC" width="100%">
 
 <br>
 
