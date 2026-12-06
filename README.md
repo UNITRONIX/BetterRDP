@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="betterrdp.png" alt="BetterRDP" width="100%">
+<img src="docs/assets/readme/hero-banner.png" alt="BetterRDP — Multiple RDP sessions on one PC" width="100%">
 
 <br>
 
@@ -24,17 +24,25 @@ BetterRDP makes **multiple simultaneous Remote Desktop sessions** possible on **
 
 ### Concurrent RDP sessions
 
+<img src="docs/assets/readme/feature-concurrent-rdp.png" alt="Concurrent RDP sessions" width="100%">
+
 Keep more than one Remote Desktop session open on a single Windows host.
 
 ### Many people, one machine
+
+<img src="docs/assets/readme/feature-multi-user.png" alt="Many people, one machine" width="100%">
 
 Each person signs in to their own session and can work at the same time.
 
 ### Windows 10 / 11 Pro
 
+<img src="docs/assets/readme/feature-windows-pro.png" alt="Built for Windows 10 and 11 Pro" width="100%">
+
 Aimed at computers running Windows 10 Pro or Windows 11 Pro.
 
 ### No built-in session ceiling
+
+<img src="docs/assets/readme/feature-no-session-limit.png" alt="No built-in session ceiling" width="100%">
 
 Lifts the system restriction that normally blocks extra concurrent RDP logons.
 
