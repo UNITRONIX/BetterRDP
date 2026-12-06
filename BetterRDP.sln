@@ -1,0 +1,57 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{9BEA0129-6147-41B1-BD53-C6C6100466A7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BetterRDP.Core", "src\BetterRDP.Core\BetterRDP.Core.csproj", "{D513DA19-4402-4410-8F66-6F051AEC4F66}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BetterRDP.WindowsHost", "src\BetterRDP.WindowsHost\BetterRDP.WindowsHost.csproj", "{2CD5DC50-D676-4C9B-8096-DBA85740B34B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BetterRDP.HostApp", "src\BetterRDP.HostApp\BetterRDP.HostApp.csproj", "{4212746D-8099-428D-B67A-F83A20C7DE57}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{9773DC4B-58B5-4949-9487-160F8B17BD3E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BetterRDP.Core.Tests", "tests\BetterRDP.Core.Tests\BetterRDP.Core.Tests.csproj", "{D22CFD23-83F0-4EB4-B443-C1092F5D5E68}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BetterRDP.WindowsHost.Tests", "tests\BetterRDP.WindowsHost.Tests\BetterRDP.WindowsHost.Tests.csproj", "{59E87566-0CA5-4DD4-A399-10CD46773312}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D513DA19-4402-4410-8F66-6F051AEC4F66}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D513DA19-4402-4410-8F66-6F051AEC4F66}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D513DA19-4402-4410-8F66-6F051AEC4F66}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D513DA19-4402-4410-8F66-6F051AEC4F66}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2CD5DC50-D676-4C9B-8096-DBA85740B34B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2CD5DC50-D676-4C9B-8096-DBA85740B34B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2CD5DC50-D676-4C9B-8096-DBA85740B34B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2CD5DC50-D676-4C9B-8096-DBA85740B34B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4212746D-8099-428D-B67A-F83A20C7DE57}.Debug|Any CPU.ActiveCfg = Debug|x64
+		{4212746D-8099-428D-B67A-F83A20C7DE57}.Debug|Any CPU.Build.0 = Debug|x64
+		{4212746D-8099-428D-B67A-F83A20C7DE57}.Release|Any CPU.ActiveCfg = Release|x64
+		{4212746D-8099-428D-B67A-F83A20C7DE57}.Release|Any CPU.Build.0 = Release|x64
+		{D22CFD23-83F0-4EB4-B443-C1092F5D5E68}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D22CFD23-83F0-4EB4-B443-C1092F5D5E68}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D22CFD23-83F0-4EB4-B443-C1092F5D5E68}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D22CFD23-83F0-4EB4-B443-C1092F5D5E68}.Release|Any CPU.Build.0 = Release|Any CPU
+		{59E87566-0CA5-4DD4-A399-10CD46773312}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{59E87566-0CA5-4DD4-A399-10CD46773312}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{59E87566-0CA5-4DD4-A399-10CD46773312}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{59E87566-0CA5-4DD4-A399-10CD46773312}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{D513DA19-4402-4410-8F66-6F051AEC4F66} = {9BEA0129-6147-41B1-BD53-C6C6100466A7}
+		{2CD5DC50-D676-4C9B-8096-DBA85740B34B} = {9BEA0129-6147-41B1-BD53-C6C6100466A7}
+		{4212746D-8099-428D-B67A-F83A20C7DE57} = {9BEA0129-6147-41B1-BD53-C6C6100466A7}
+		{D22CFD23-83F0-4EB4-B443-C1092F5D5E68} = {9773DC4B-58B5-4949-9487-160F8B17BD3E}
+		{59E87566-0CA5-4DD4-A399-10CD46773312} = {9773DC4B-58B5-4949-9487-160F8B17BD3E}
+	EndGlobalSection
+EndGlobal

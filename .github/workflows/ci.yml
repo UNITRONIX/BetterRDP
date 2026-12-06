@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Core tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Test session board and RDP file export
+        run: dotnet test tests/BetterRDP.Core.Tests/BetterRDP.Core.Tests.csproj -c Release --nologo
+
+  windows:
+    name: Windows host
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Test session APIs and core
+        run: dotnet test BetterRDP.sln -c Release --nologo
+      - name: Build the WinUI host app
+        run: dotnet build src/BetterRDP.HostApp/BetterRDP.HostApp.csproj -c Release --nologo

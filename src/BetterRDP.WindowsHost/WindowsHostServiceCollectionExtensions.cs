@@ -1,0 +1,26 @@
+using BetterRDP.Core.Services;
+using BetterRDP.Core.Sessions;
+using BetterRDP.WindowsHost.Engine;
+using BetterRDP.WindowsHost.Rdp;
+using BetterRDP.WindowsHost.Settings;
+using BetterRDP.WindowsHost.Users;
+using BetterRDP.WindowsHost.Wts;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BetterRDP.WindowsHost;
+
+public static class WindowsHostServiceCollectionExtensions
+{
+    public static IServiceCollection AddBetterRdpWindowsHost(this IServiceCollection services)
+    {
+        services.AddSingleton<ISessionMonitor, WtsSessionMonitor>();
+        services.AddSingleton<IHostRdpStatus, WindowsRdpStatus>();
+        services.AddSingleton<IConnectionProfileExporter, RdpFileExporter>();
+        services.AddSingleton<ISessionHostEngine, StubSessionHostEngine>();
+        services.AddSingleton<IRdpUserDirectory, RemoteDesktopUsersDirectory>();
+        services.AddSingleton<IAppSettingsStore, JsonAppSettingsStore>();
+        services.AddSingleton<IStartupRegistration, RegistryStartupRegistration>();
+        services.AddSingleton<IRdpListenerConfig, RegistryRdpListenerConfig>();
+        return services;
+    }
+}

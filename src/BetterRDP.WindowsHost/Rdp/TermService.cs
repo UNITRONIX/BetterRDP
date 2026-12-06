@@ -1,0 +1,98 @@
+using System.ServiceProcess;
+using BetterRDP.Core;
+
+namespace BetterRDP.WindowsHost.Rdp;
+
+internal static class TermService
+{
+    private const string ServiceName = "TermService";
+
+    public static bool IsRunning()
+    {
+        try
+        {
+            using var service = new ServiceController(ServiceName);
+            return service.Status == ServiceControllerStatus.Running;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    public static void Restart()
+    {
+        using var service = Open();
+        var dependents = service.DependentServices
+            .Where(dependent => dependent.Status is not ServiceControllerStatus.Stopped)
+            .ToArray();
+
+        foreach (var dependent in dependents)
+        {
+            Stop(dependent);
+        }
+
+        Stop(service);
+        service.Start();
+        service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(40));
+
+        foreach (var dependent in dependents)
+        {
+            try
+            {
+                dependent.Refresh();
+                if (dependent.Status == ServiceControllerStatus.Running)
+                {
+                    continue;
+                }
+
+                dependent.Start();
+                dependent.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(40));
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException)
+            {
+                throw new HostOperationException(
+                    $"Usługa {ServiceName} wystartowała, ale zależna usługa {dependent.ServiceName} nie wróciła.",
+                    exception);
+            }
+            finally
+            {
+                dependent.Dispose();
+            }
+        }
+    }
+
+    private static ServiceController Open()
+    {
+        try
+        {
+            return new ServiceController(ServiceName);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new HostOperationException("Nie znaleziono usługi TermService.", exception);
+        }
+    }
+
+    private static void Stop(ServiceController service)
+    {
+        if (service.Status == ServiceControllerStatus.Stopped)
+        {
+            return;
+        }
+
+        try
+        {
+            if (service.Status != ServiceControllerStatus.StopPending)
+            {
+                service.Stop();
+            }
+
+            service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(40));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
+        {
+            throw new HostOperationException($"Nie udało się zatrzymać usługi {service.ServiceName}.", exception);
+        }
+    }
+}

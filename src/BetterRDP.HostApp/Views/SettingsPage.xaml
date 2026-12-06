@@ -1,0 +1,58 @@
+<Page
+    x:Class="BetterRDP.HostApp.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+    <ScrollViewer>
+        <StackPanel Padding="28,8,28,24" Spacing="16" MaxWidth="640" HorizontalAlignment="Left">
+            <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Ustawienia" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
+                Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                Severity="Success" />
+            <NumberBox
+                x:Name="RefreshBox"
+                Header="Odświeżanie sesji (sekundy)"
+                Minimum="2"
+                Maximum="120"
+                SpinButtonPlacementMode="Inline"
+                SmallChange="1"
+                ValueChanged="RefreshBox_ValueChanged" />
+            <ToggleSwitch
+                x:Name="StartupToggle"
+                Header="Uruchamiaj przy logowaniu tego użytkownika"
+                OnContent="Włączony"
+                OffContent="Wyłączony"
+                Toggled="StartupToggle_Toggled" />
+            <ComboBox
+                x:Name="ThemeBox"
+                Header="Motyw"
+                HorizontalAlignment="Stretch"
+                SelectionChanged="ThemeBox_SelectionChanged">
+                <ComboBoxItem Content="Systemowy" Tag="Default" />
+                <ComboBoxItem Content="Jasny" Tag="Light" />
+                <ComboBoxItem Content="Ciemny" Tag="Dark" />
+            </ComboBox>
+            <NumberBox
+                x:Name="PortBox"
+                Header="Port nasłuchu RDP"
+                Minimum="1"
+                Maximum="65535"
+                SpinButtonPlacementMode="Inline" />
+            <TextBlock
+                Opacity="0.7"
+                Text="Zmiana portu zapisuje się w rejestrze stacji. Obowiązuje dopiero po restarcie usługi pulpitu zdalnego, co rozłączy aktywne sesje."
+                TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Click="ApplyPort_Click" Content="Zastosuj port" />
+                <Button Click="Restart_Click" Content="Restart usługi pulpitu zdalnego" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

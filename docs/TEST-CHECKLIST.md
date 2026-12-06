@@ -1,0 +1,38 @@
+# Host app test checklist
+
+Automated:
+
+```powershell
+dotnet test BetterRDP.sln
+dotnet build src\BetterRDP.HostApp\BetterRDP.HostApp.csproj -c Release
+powershell -File scripts\publish-host.ps1
+```
+
+The publish folder is `artifacts\host`. Run `BetterRDP.HostApp.exe` from an elevated prompt (the manifest asks for administrator). Windows shows a UAC prompt.
+
+## GitHub Actions
+
+| Workflow | What it runs | Where |
+| --- | --- | --- |
+| CI / Core tests | Session filtering, protocol mapping, `.rdp` export, port lists | `ubuntu-latest` |
+| CI / Windows host | The same tests plus live `WTSEnumerateSessions`, host status, and the engine stub, then a Release build of the WinUI app | `windows-latest` |
+| Security / NuGet advisories | `dotnet list package --vulnerable`. High and critical advisories fail the job (`NU1903`, `NU1904`) | `ubuntu-latest`, also every Monday |
+| Security / Dependency review | Blocks a pull request that adds a known vulnerable package | pull requests |
+| Dependabot | Opens weekly update PRs for NuGet and Actions | GitHub |
+| Security / CodeQL | C# analysis of the solution build | `windows-latest`, also every Monday |
+
+The interactive checklist below stays manual. Actions cannot click through the elevated WinUI window or complete an `mstsc` logon.
+
+## One Remote Desktop client
+
+1. On the host, open Windows Settings and turn Remote Desktop on if the Połączenie page says it is off.
+2. Start BetterRDP. Confirm **Sesje** lists the console session and marks it as "Ta sesja".
+3. From another Windows PC, or from a second local account with `mstsc /v:<host>`, sign in with an account that is an administrator or a member of Remote Desktop Users.
+4. On Windows Pro the new logon may disconnect the console. That is the system limit. The engine page should still say the BetterRDP engine is not installed.
+5. Confirm the new session appears as **Pulpit zdalny** with the client address, without installing anything on the client.
+6. Send a message and confirm it shows inside the remote session.
+7. Disconnect. The card should move to **Rozłączona** (the session stays signed in).
+8. Log off that session and confirm the card disappears.
+9. On **Połączenie**, export a `.rdp` file and copy the `mstsc` command. Open the file on the client and confirm it asks for a password and does not contain one.
+10. On **Użytkownicy**, add a local account and confirm it appears. That account can then be used from `mstsc`.
+11. On **Ustawienia**, change the refresh interval and confirm the session list follows it. Do not restart TermService unless you intend to drop live connections.

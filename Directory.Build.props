@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- This repo's Git extensions are newer than the SDK source-link task. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+</Project>

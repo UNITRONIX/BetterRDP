@@ -18,6 +18,20 @@
 
 BetterRDP makes **multiple simultaneous Remote Desktop sessions** possible on **Windows 10 Pro and Windows 11 Pro**. Several people can work on the same machine at the same time, without the usual built-in session limits.
 
+## Host manager
+
+The desktop app in [`src/BetterRDP.HostApp`](src/BetterRDP.HostApp) is installed on the multi-user workstation. Connecting PCs use the built-in Remote Desktop client and do not install BetterRDP.
+
+Architecture and the manual session checklist: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md).
+
+```powershell
+dotnet test BetterRDP.sln
+dotnet run --project src/BetterRDP.HostApp
+powershell -File scripts/publish-host.ps1
+```
+
+The v1 app manages sessions, users, and connection files. The concurrent-session engine is not included yet.
+
 ---
 
 ## Why BetterRDP
