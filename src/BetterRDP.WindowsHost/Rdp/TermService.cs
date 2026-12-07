@@ -46,6 +46,28 @@ internal static class TermService
         }
     }
 
+    /// <summary>
+    /// Stops TermService and dependents so ServiceDll / engine files can be replaced on disk.
+    /// Caller is responsible for starting the service again (e.g. via <see cref="Restart"/> or <see cref="EnsureRunning"/>).
+    /// </summary>
+    public static void StopForFileReplace()
+    {
+        using var service = Open();
+        foreach (var dependent in service.DependentServices)
+        {
+            try
+            {
+                Stop(dependent);
+            }
+            finally
+            {
+                dependent.Dispose();
+            }
+        }
+
+        Stop(service);
+    }
+
     public static void Restart()
     {
         using var service = Open();

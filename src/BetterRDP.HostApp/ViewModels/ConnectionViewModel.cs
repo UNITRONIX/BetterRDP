@@ -12,6 +12,7 @@ public partial class ConnectionViewModel : ObservableObject
     private readonly IRdpHostControl _control;
     private readonly IConnectionProfileExporter _exporter;
     private readonly IAppLog _log;
+    private readonly IOperatorSession _operator;
 
     private bool _remoteDesktopEnabled;
     private bool _termServiceRunning;
@@ -22,12 +23,15 @@ public partial class ConnectionViewModel : ObservableObject
         IHostRdpStatus status,
         IRdpHostControl control,
         IConnectionProfileExporter exporter,
-        IAppLog log)
+        IAppLog log,
+        IOperatorSession operatorSession)
     {
         _status = status;
         _control = control;
         _exporter = exporter;
         _log = log;
+        _operator = operatorSession;
+        _operator.ModeChanged += (_, _) => NotifyCommandState();
     }
 
     public ObservableCollection<string> Addresses { get; } = [];
@@ -82,18 +86,20 @@ public partial class ConnectionViewModel : ObservableObject
 
     public bool CanRefresh => !IsBusy;
 
-    public bool CanEnableRemoteDesktop => !IsBusy && !_remoteDesktopEnabled;
+    public bool CanEnableRemoteDesktop => _operator.IsOperator && !IsBusy && !_remoteDesktopEnabled;
 
-    public bool CanDisableRemoteDesktop => !IsBusy && _remoteDesktopEnabled;
+    public bool CanDisableRemoteDesktop => _operator.IsOperator && !IsBusy && _remoteDesktopEnabled;
 
-    public bool CanStartTermService => !IsBusy && !_termServiceRunning;
+    public bool CanStartTermService => _operator.IsOperator && !IsBusy && !_termServiceRunning;
 
-    public bool CanToggleNla => !IsBusy;
+    public bool CanToggleNla => _operator.IsOperator && !IsBusy;
 
     /// <summary>Available when the configured TCP port lacks an active allow rule (or state is unknown).</summary>
-    public bool CanOpenFirewall => !IsBusy && _firewallAllowsPort != true;
+    public bool CanOpenFirewall => _operator.IsOperator && !IsBusy && _firewallAllowsPort != true;
 
     public bool CanDiagnose => !IsBusy;
+
+    public bool NeedsOperator => !_operator.IsOperator;
 
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
 
@@ -247,12 +253,24 @@ public partial class ConnectionViewModel : ObservableObject
             return;
         }
 
+        var mutating = progress is not null
+            && !progress.StartsWith("Odświeżanie", StringComparison.Ordinal)
+            && !progress.StartsWith("Diagnostyka", StringComparison.Ordinal);
+        if (mutating)
+        {
+            _operator.EnsureOperator();
+        }
+
         IsBusy = true;
         OperationProgress = progress;
         NotifyCommandState();
         try
         {
             await action();
+            if (mutating)
+            {
+                _operator.NoteActivity();
+            }
         }
         catch (Exception exception)
         {
@@ -296,6 +314,7 @@ public partial class ConnectionViewModel : ObservableObject
         OnPropertyChanged(nameof(CanToggleNla));
         OnPropertyChanged(nameof(CanOpenFirewall));
         OnPropertyChanged(nameof(CanDiagnose));
+        OnPropertyChanged(nameof(NeedsOperator));
         RefreshCommand.NotifyCanExecuteChanged();
         EnableRemoteDesktopCommand.NotifyCanExecuteChanged();
         DisableRemoteDesktopCommand.NotifyCanExecuteChanged();

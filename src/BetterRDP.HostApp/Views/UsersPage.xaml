@@ -35,7 +35,7 @@
                 <Button
                     Padding="12,6"
                     Click="AddUser_Click"
-                    IsEnabled="{x:Bind ViewModel.CanManage, Mode=OneWay}"
+                    IsEnabled="{x:Bind ViewModel.CanMutateUsers, Mode=OneWay}"
                     Style="{ThemeResource AccentButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE710;" />
@@ -70,6 +70,16 @@
                 IsOpen="{x:Bind ViewModel.NeedsElevation, Mode=OneWay}"
                 Message="Uruchom BetterRDP jako administrator, aby tworzyć konta i zmieniać role."
                 Severity="Warning" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.NeedsOperator, Mode=OneWay}"
+                Message="Tryb podglądu — odblokuj operatora na pasku tytułu, aby dodawać konta i zapisywać zmiany."
+                Severity="Informational" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.IsDomainSelection, Mode=OneWay}"
+                Message="Konto domenowe — BetterRDP zarządza tylko członkostwem w lokalnej grupie RDP. Hasło i status konta są po stronie AD."
+                Severity="Informational" />
         </StackPanel>
 
         <TextBox
@@ -193,6 +203,7 @@
                             </StackPanel>
                         </StackPanel>
 
+                        <TextBlock FontWeight="SemiBold" Text="Edycja konta" />
                         <TextBlock
                             Opacity="0.8"
                             Text="{x:Bind ViewModel.SelectedUser.StatusHint, Mode=OneWay}"
@@ -202,6 +213,19 @@
                             Text="{x:Bind ViewModel.SelectedUser.WarningText, Mode=OneWay}"
                             TextWrapping="Wrap"
                             Visibility="{x:Bind ViewModel.SelectedUser.HasWarnings, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+
+                        <ToggleSwitch
+                            Header="Konto włączone"
+                            IsEnabled="{x:Bind ViewModel.CanEditLocalState, Mode=OneWay}"
+                            IsOn="{x:Bind ViewModel.DraftEnabled, Mode=TwoWay}"
+                            OffContent="Wyłączone"
+                            OnContent="Włączone" />
+                        <ToggleSwitch
+                            Header="Hasło nigdy nie wygasa"
+                            IsEnabled="{x:Bind ViewModel.CanEditLocalState, Mode=OneWay}"
+                            IsOn="{x:Bind ViewModel.DraftPasswordNeverExpires, Mode=TwoWay}"
+                            OffContent="Według polityki"
+                            OnContent="Nigdy nie wygasa" />
 
                         <ComboBox
                             Header="Poziom uprawnień"
@@ -218,8 +242,8 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button
                                 Click="SaveRole_Click"
-                                Content="Zapisz rolę"
-                                IsEnabled="{x:Bind ViewModel.CanChangeSelectedAccessLevel, Mode=OneWay}"
+                                Content="Zapisz zmiany"
+                                IsEnabled="{x:Bind ViewModel.CanSaveChanges, Mode=OneWay}"
                                 Style="{ThemeResource AccentButtonStyle}" />
                             <Button
                                 Click="SetPassword_Click"

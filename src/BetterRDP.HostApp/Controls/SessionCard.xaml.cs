@@ -1,5 +1,7 @@
 using BetterRDP.Core.Models;
+using BetterRDP.Core.Services;
 using BetterRDP.HostApp.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -15,7 +17,16 @@ public sealed partial class SessionCard : UserControl
         typeof(SessionCard),
         new PropertyMetadata(null, OnSessionChanged));
 
-    public SessionCard() => InitializeComponent();
+    private readonly IOperatorSession _operator;
+
+    public SessionCard()
+    {
+        InitializeComponent();
+        _operator = App.Services.GetRequiredService<IOperatorSession>();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+        UpdateOperatorActions();
+    }
 
     public event EventHandler<SessionItemViewModel>? DisconnectRequested;
 
@@ -27,6 +38,24 @@ public sealed partial class SessionCard : UserControl
     {
         get => (SessionItemViewModel?)GetValue(SessionProperty);
         set => SetValue(SessionProperty, value);
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _operator.ModeChanged += OnOperatorModeChanged;
+        UpdateOperatorActions();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+        => _operator.ModeChanged -= OnOperatorModeChanged;
+
+    private void OnOperatorModeChanged(object? sender, EventArgs e)
+        => DispatcherQueue.TryEnqueue(UpdateOperatorActions);
+
+    private void UpdateOperatorActions()
+    {
+        ActionsButton.Visibility = _operator.IsOperator ? Visibility.Visible : Visibility.Collapsed;
+        ActionsButton.IsEnabled = _operator.IsOperator;
     }
 
     private static void OnSessionChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
@@ -47,30 +76,40 @@ public sealed partial class SessionCard : UserControl
         DisconnectItem.IsEnabled = session.CanDisconnect;
         MessageItem.IsEnabled = session.CanMessage;
         Header.Background = BrushFor(session);
+        UpdateOperatorActions();
     }
 
     private void Disconnect_Click(object sender, RoutedEventArgs e)
     {
-        if (Session is not null)
+        if (!_operator.IsOperator || Session is null)
         {
-            DisconnectRequested?.Invoke(this, Session);
+            return;
         }
+
+        _operator.NoteActivity();
+        DisconnectRequested?.Invoke(this, Session);
     }
 
     private void Logoff_Click(object sender, RoutedEventArgs e)
     {
-        if (Session is not null)
+        if (!_operator.IsOperator || Session is null)
         {
-            LogoffRequested?.Invoke(this, Session);
+            return;
         }
+
+        _operator.NoteActivity();
+        LogoffRequested?.Invoke(this, Session);
     }
 
     private void Message_Click(object sender, RoutedEventArgs e)
     {
-        if (Session is not null)
+        if (!_operator.IsOperator || Session is null)
         {
-            MessageRequested?.Invoke(this, Session);
+            return;
         }
+
+        _operator.NoteActivity();
+        MessageRequested?.Invoke(this, Session);
     }
 
     private static LinearGradientBrush BrushFor(SessionItemViewModel session)

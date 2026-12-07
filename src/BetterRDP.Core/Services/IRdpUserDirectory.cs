@@ -42,4 +42,14 @@ public interface IRdpUserDirectory
     /// Changes the access level for a local RDP member. Demoting the last local administrator is rejected.
     /// </summary>
     Task SetAccessLevelAsync(string userName, RdpAccessLevel accessLevel, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Updates local SAM flags: account enabled/disabled and password-never-expires.
+    /// Domain accounts are rejected.
+    /// </summary>
+    Task SetLocalAccountStateAsync(
+        string userName,
+        bool enabled,
+        bool passwordNeverExpires,
+        CancellationToken cancellationToken);
 }

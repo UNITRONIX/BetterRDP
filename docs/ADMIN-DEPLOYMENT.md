@@ -70,14 +70,15 @@ Uruchom `BetterRDP.exe` z elevacją.
 
 ## Pierwsze uruchomienie
 
-1. **Ustawienia Windows** → włącz Remote Desktop, jeśli strona **Połączenie** pokazuje, że jest wyłączone.
-2. **Użytkownicy** — dodaj konta do grupy *Remote Desktop Users* (lub użyj kont adminów).
-3. **Połączenie** — sprawdź: TermService, nasłuch, firewall, NLA; wyeksportuj `.rdp` dla klienta (hasło nigdy nie trafia do pliku).
-4. **Silnik** → **Zainstaluj**:
+1. Aplikacja startuje w **trybie podglądu**. Mutacje (sesje: Rozłącz/Wyloguj, Silnik, Połączenie, Użytkownicy, Ustawienia) wymagają **trybu operatora** — przycisk w stopce nawigacji + ponowne poświadczenia administratora (CredUI). Blokada wraca po ~10 min bezczynności.
+2. **Ustawienia Windows** → włącz Remote Desktop, jeśli strona **Połączenie** pokazuje, że jest wyłączone.
+3. **Użytkownicy** (jako operator) — utwórz lokalne konto albo dodaj istniejące `DOMENA\konto` / UPN do grupy *Remote Desktop Users*. Konta lokalne z Happy path są RDP-zdolne (grupa RDP). Hasło domenowe i status konta AD pozostają po stronie domeny.
+4. **Połączenie** — sprawdź: TermService, nasłuch, firewall, NLA; wyeksportuj `.rdp` dla klienta (hasło nigdy nie trafia do pliku).
+5. **Silnik** → **Zainstaluj**:
    - kopiuje DLL/INI do `%ProgramFiles%\BetterRDP\Engine\`,
    - zapisuje zrzut oryginalnego `ServiceDll` (`windows-state.json`),
    - ustawia `ServiceDll` na wrapper i **restartuje TermService**.
-5. Oczekiwany status: **Gotowy (włączony)**, health **Zdrowy**, limit sesji **Wyłączony (wiele sesji)** — o ile INI ma sekcję dla Twojej wersji `termsrv.dll`.
+6. Oczekiwany status: **Gotowy (włączony)**, health **Zdrowy**, limit sesji **Wyłączony (wiele sesji)** — o ile INI ma sekcję dla Twojej wersji `termsrv.dll`.
 6. Z drugiego PC / drugiego konta: `mstsc /v:<host>` — obie sesje powinny zostać aktywne.
 
 Bez silnika (status **Nie zainstalowany**) drugi logon może rozłączyć konsolę — to normalne zachowanie Pro.
@@ -158,6 +159,10 @@ Publish bez natywnego buildu. Uruchom `native\BetterRDP.SessionEngine\build.ps1`
 ### „Kolizja z innym patchiem / RDP wrapperem”
 
 Odinstaluj RDP Wrapper (lub inny obcy `ServiceDll`), usuń pozostałości (`rdpwrap.dll` / foldery RDP Wrapper). Dopiero potem **Zainstaluj** BetterRDP.
+
+### „The process cannot access the file … BetterRDP.SessionEngine.dll”
+
+Plik silnika jest zablokowany (często TermService). Nowsze buildy zatrzymują TermService przed nadpisaniem i pomijają kopiowanie przy tym samym SHA-256. Workaround: `Stop-Service TermService -Force`, potem **Włącz**.
 
 ### TermService nie startuje po Włącz / Zainstaluj
 

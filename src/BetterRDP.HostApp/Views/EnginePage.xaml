@@ -17,6 +17,11 @@
                 IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
                 Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
                 Severity="Success" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.NeedsOperator, Mode=OneWay}"
+                Message="Tryb podglądu — odblokuj operatora, aby włączać lub instalować silnik."
+                Severity="Warning" />
 
             <Border
                 MaxWidth="720"

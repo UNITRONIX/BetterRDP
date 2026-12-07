@@ -21,6 +21,7 @@
                         <TextBlock x:Name="StateText" Margin="0,4,0,0" Foreground="#E8FFFFFF" FontSize="12" />
                     </StackPanel>
                     <Button
+                        x:Name="ActionsButton"
                         Width="32"
                         Height="32"
                         Padding="0"
