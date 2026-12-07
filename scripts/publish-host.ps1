@@ -49,4 +49,42 @@ if (Test-Path $builtDll) {
     Write-Warning "Native BetterRDP.SessionEngine.dll not built. Run native\BetterRDP.SessionEngine\build.ps1 then re-publish. INI/NOTICE were still copied."
 }
 
+# Optional Authenticode (no-op without BETTERRDP_SIGN_* cert env).
+$signScript = Join-Path $PSScriptRoot "sign-release.ps1"
+if (Test-Path $signScript) {
+    & $signScript
+}
+
+# SHA-256 integrity manifesto for Install/Enable gates.
+$dllOut = Join-Path $engineOut "BetterRDP.SessionEngine.dll"
+$iniOut = Join-Path $engineOut "BetterRDP.SessionEngine.ini"
+if ((Test-Path $dllOut) -and (Test-Path $iniOut)) {
+    function Get-Sha256Hex([string]$path) {
+        (Get-FileHash -Algorithm SHA256 -Path $path).Hash
+    }
+
+    $requireSignature = $false
+    try {
+        $sig = Get-AuthenticodeSignature -FilePath $dllOut
+        if ($sig.Status -eq "Valid") {
+            $requireSignature = $true
+        }
+    } catch {
+        $requireSignature = $false
+    }
+
+    $manifest = [ordered]@{
+        schemaVersion    = 1
+        generatedUtc     = (Get-Date).ToUniversalTime().ToString("o")
+        requireSignature = $requireSignature
+        files            = [ordered]@{
+            "BetterRDP.SessionEngine.dll" = @{ sha256 = (Get-Sha256Hex $dllOut) }
+            "BetterRDP.SessionEngine.ini" = @{ sha256 = (Get-Sha256Hex $iniOut) }
+        }
+    }
+    $manifestPath = Join-Path $engineOut "engine.integrity.json"
+    $manifest | ConvertTo-Json -Depth 5 | Set-Content -Path $manifestPath -Encoding utf8
+    Write-Host "Wrote integrity manifest $manifestPath (requireSignature=$requireSignature)"
+}
+
 Write-Host "Published BetterRDP -> $out ($exeName, $shortcutName)"
