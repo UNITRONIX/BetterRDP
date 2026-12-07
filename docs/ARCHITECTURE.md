@@ -75,6 +75,7 @@ tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists, INI catalo
 
 - `ISessionMonitor` — `WTSEnumerateSessions`, query, disconnect, logoff, send message.
 - `IHostRdpStatus` — `fDenyTSConnections`, `TermService`, NLA (`UserAuthentication`), listener port, inbound firewall rule, loopback connect probe.
+- `IRdpHostControl` — enable/disable Remote Desktop (registry only; does not touch firewall), set NLA, ensure inbound `BetterRDP (TCP-In)` rule for the current listener port (create or re-enable/update), port diagnostics.
 - `IConnectionProfileExporter` — `.rdp` text with `prompt for credentials:i:1`. Passwords are never written.
 - `IRdpUserDirectory` — members of the well-known group `S-1-5-32-555` (Remote Desktop Users, localized name).
 - `IRdpListenerConfig` — read/write `RDP-Tcp\PortNumber`, restart `TermService` and the services that depend on it.
@@ -84,15 +85,18 @@ The app manifest requests administrator rights because disconnect, logoff, the l
 
 ## UI
 
-WinUI 3, Mica, a left `NavigationView`, and session cards:
+WinUI 3, Mica, a left `NavigationView`, and session cards. The host is **single-instance**: a second launch redirects activation to the running process (`AppInstance`) and restores the main window instead of adding another tray icon.
+
 
 | Page | Contents |
 | --- | --- |
 | Sesje | User, id, state, console vs RDP, client address. Disconnect, logoff, message. |
 | Użytkownicy | Remote Desktop Users, plus add account. |
-| Połączenie | Host status, export `.rdp`, copy `mstsc /v:`. |
+| Połączenie | Host status; enable/disable RDP; NLA toggle; open listener port in firewall; port diagnostics; export `.rdp`, copy `mstsc /v:`. |
 | Silnik | Capability, session limit, `termsrv` version, health. Enable / Disable / Install / Uninstall / Refresh. |
-| Ustawienia | Refresh interval, per-user startup, theme, listener port. |
+| Ustawienia | Refresh interval, per-user startup, tray notifications, theme, listener port. |
+
+`HostEventWatcher` polls sessions and engine health in the background (same interval as Sesje). Tray balloons fire for a new live RDP session, an RDP disconnect (or vanished live session), and an engine health transition to Unhealthy / Degraded from Healthy. The first snapshot is a baseline so startup does not spam. Toggle: **Ustawienia → Powiadomienia zasobnika**.
 
 Listener, idle, and empty disconnected sessions are hidden. They are not people. A disconnected session that still has a user stays on the board so it can be logged off.
 

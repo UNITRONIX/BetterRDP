@@ -179,6 +179,11 @@ public sealed partial class MainWindow : Window
         sender.Hide();
     }
 
+    /// <summary>
+    /// Restores the main window when the user launches a second process or clicks the tray icon.
+    /// </summary>
+    internal void BringToForeground() => ShowFromTrayCore();
+
     private void ShowFromTrayCore()
     {
         if (_appWindow?.Presenter is OverlappedPresenter presenter &&
@@ -189,6 +194,12 @@ public sealed partial class MainWindow : Window
 
         _appWindow?.Show();
         Activate();
+
+        var hwnd = WindowNative.GetWindowHandle(this);
+        if (hwnd != IntPtr.Zero)
+        {
+            _ = SetForegroundWindow(hwnd);
+        }
     }
 
     private void ExitFromTrayCore()
@@ -208,4 +219,7 @@ public sealed partial class MainWindow : Window
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 }

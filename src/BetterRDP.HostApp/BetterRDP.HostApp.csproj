@@ -18,6 +18,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <ApplicationIcon>Assets\BetterRDP.ico</ApplicationIcon>
     <ApplicationTitle>BetterRDP</ApplicationTitle>
     <Description>Panel administracyjny sesji RDP na stacji roboczej.</Description>
