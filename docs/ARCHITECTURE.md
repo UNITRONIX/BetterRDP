@@ -2,6 +2,8 @@
 
 BetterRDP Host is a desktop app installed only on the workstation that should serve more than one person. Connecting computers use the built-in Remote Desktop client (`mstsc` or Windows App). They do not install BetterRDP.
 
+Admin-facing install, Windows Pro requirements, and troubleshooting: [ADMIN-DEPLOYMENT.md](ADMIN-DEPLOYMENT.md).
+
 ## What happens when someone connects
 
 ```mermaid
