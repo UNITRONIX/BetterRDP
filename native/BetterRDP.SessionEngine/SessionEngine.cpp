@@ -3,12 +3,18 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <wintrust.h>
+#include <softpub.h>
 #include <string>
 #include <vector>
 #include <fstream>
 #include <sstream>
 #include <algorithm>
 #include <cctype>
+
+#pragma comment(lib, "wintrust.lib")
+#pragma comment(lib, "crypt32.lib")
+#pragma comment(lib, "version.lib")
 
 typedef VOID (WINAPI *ServiceMain_t)(DWORD argc, LPTSTR* argv);
 
@@ -147,8 +153,32 @@ static bool WriteMemory(void* address, const void* data, size_t size)
     return true;
 }
 
+// Never open System32\\termsrv.dll for write — patches are RAM-only.
+static bool VerifyTermsrvTrusted(const std::wstring& path)
+{
+    WINTRUST_FILE_INFO fileInfo{};
+    fileInfo.cbStruct = sizeof(fileInfo);
+    fileInfo.pcwszFilePath = path.c_str();
+    fileInfo.hFile = nullptr;
+    fileInfo.pgKnownSubject = nullptr;
+
+    GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    WINTRUST_DATA data{};
+    data.cbStruct = sizeof(data);
+    data.dwUIChoice = WTD_UI_NONE;
+    data.fdwRevocationChecks = WTD_REVOKE_NONE;
+    data.dwUnionChoice = WTD_CHOICE_FILE;
+    data.pFile = &fileInfo;
+    data.dwStateAction = 0;
+    data.dwProvFlags = 0;
+
+    LONG status = WinVerifyTrust(INVALID_HANDLE_VALUE, &action, &data);
+    return status == ERROR_SUCCESS;
+}
+
 static bool ApplyPatch(HMODULE termsrv, const std::string& ini, const std::string& version,
-                       const char* enableKey, const char* offsetKey, const char* codeKey)
+                       const char* enableKey, const char* offsetKey, const char* codeKey,
+                       const char* oldKey)
 {
     std::string enabled = IniGet(ini, version, enableKey);
     if (enabled != "1") return true; // skipped
@@ -161,7 +191,29 @@ static bool ApplyPatch(HMODULE termsrv, const std::string& ini, const std::strin
     }
     unsigned long offset = ParseHex(offsetStr);
     auto* base = reinterpret_cast<unsigned char*>(termsrv);
-    void* target = base + offset;
+    auto* target = base + offset;
+
+    // Optional expected-bytes gate (INI *Old.x64) — refuse wrong-offset accidental corruption.
+    if (oldKey)
+    {
+        std::string oldStr = IniGet(ini, version, oldKey);
+        if (!oldStr.empty())
+        {
+            auto expected = ParseHexBytes(oldStr);
+            if (expected.empty())
+            {
+                WriteLog(Widen(std::string("Invalid Old bytes for ") + enableKey));
+                return false;
+            }
+            if (memcmp(target, expected.data(), expected.size()) != 0)
+            {
+                WriteLog(Widen(std::string("Old-bytes mismatch for ") + enableKey
+                               + " — refusing in-memory write (wrong build/offset)."));
+                return false;
+            }
+        }
+    }
+
     if (!codeStr.empty())
     {
         auto bytes = ParseHexBytes(codeStr);
@@ -177,9 +229,9 @@ static bool ApplyPatch(HMODULE termsrv, const std::string& ini, const std::strin
 static bool ApplyIniPatches(HMODULE termsrv, const std::string& ini, const std::string& version)
 {
     bool ok = true;
-    ok &= ApplyPatch(termsrv, ini, version, "LocalOnlyPatch.x64", "LocalOnlyOffset.x64", "LocalOnlyCode.x64");
-    ok &= ApplyPatch(termsrv, ini, version, "SingleUserPatch.x64", "SingleUserOffset.x64", "SingleUserCode.x64");
-    ok &= ApplyPatch(termsrv, ini, version, "DefPolicyPatch.x64", "DefPolicyOffset.x64", "DefPolicyCode.x64");
+    ok &= ApplyPatch(termsrv, ini, version, "LocalOnlyPatch.x64", "LocalOnlyOffset.x64", "LocalOnlyCode.x64", "LocalOnlyOld.x64");
+    ok &= ApplyPatch(termsrv, ini, version, "SingleUserPatch.x64", "SingleUserOffset.x64", "SingleUserCode.x64", "SingleUserOld.x64");
+    ok &= ApplyPatch(termsrv, ini, version, "DefPolicyPatch.x64", "DefPolicyOffset.x64", "DefPolicyCode.x64", "DefPolicyOld.x64");
     // SLInitHook requires a trampoline; when only offset is present without a hosted hook
     // function table we log and continue — full hook support lands with verified INI rows.
     std::string sl = IniGet(ini, version, "SLInitHook.x64");
@@ -198,6 +250,14 @@ static bool InitializeEngine(HMODULE self)
     wchar_t sys[MAX_PATH];
     GetSystemDirectoryW(sys, MAX_PATH);
     std::wstring termsrvPath = std::wstring(sys) + L"\\termsrv.dll";
+
+    // Hardening: never CreateFile(termsrv, GENERIC_WRITE). Only LoadLibrary + in-memory edits.
+    const bool termsrvTrusted = VerifyTermsrvTrusted(termsrvPath);
+    if (!termsrvTrusted)
+    {
+        WriteLog(L"termsrv.dll Authenticode check failed — will forward ServiceMain without patches");
+    }
+
     g_termsrv = LoadLibraryW(termsrvPath.c_str());
     if (!g_termsrv)
     {
@@ -214,6 +274,13 @@ static bool InitializeEngine(HMODULE self)
 
     std::string version = GetTermsrvFileVersion();
     WriteLog(Widen("termsrv FileVersion=" + version));
+
+    if (!termsrvTrusted)
+    {
+        // Still host TermService, but refuse accidental patching of a modified/untrusted binary.
+        WriteLog(L"Refusing in-memory patches: termsrv.dll is not trusted Authenticode");
+        return true;
+    }
 
     std::wstring iniPath = g_selfDir + L"BetterRDP.SessionEngine.ini";
     std::string ini;
@@ -239,7 +306,7 @@ static bool InitializeEngine(HMODULE self)
     }
     else
     {
-        WriteLog(L"Patches applied");
+        WriteLog(L"Patches applied (RAM only)");
     }
     return true;
 }

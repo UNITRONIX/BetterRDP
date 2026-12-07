@@ -22,7 +22,7 @@ $cpp = Join-Path $here "SessionEngine.cpp"
 $def = Join-Path $here "Export.def"
 $dll = Join-Path $outDir "BetterRDP.SessionEngine.dll"
 $objDir = $outDir
-$cmd = "`"$aux`" && cl /nologo /O2 /LD /EHsc /DUNICODE /D_UNICODE /Fo`"$objDir\\`" `"$cpp`" /link /DEF:`"$def`" Version.lib /OUT:`"$dll`""
+$cmd = "`"$aux`" && cl /nologo /O2 /LD /EHsc /DUNICODE /D_UNICODE /Fo`"$objDir\\`" `"$cpp`" /link /DEF:`"$def`" Version.lib Wintrust.lib Crypt32.lib /OUT:`"$dll`""
 cmd /c $cmd
 if ($LASTEXITCODE -ne 0) {
     throw "Native engine build failed with exit $LASTEXITCODE"
