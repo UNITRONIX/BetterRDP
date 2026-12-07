@@ -234,8 +234,11 @@ public static class TermsrvCollisionScanner
     }
 
     private static bool TryVerifyTrust(string path)
-        => AuthenticodeVerifier.VerifyFile(path).Trusted
-           || AuthenticodeVerifier.LooksLikeMicrosoftPublisher(AuthenticodeVerifier.VerifyFile(path).Publisher);
+    {
+        var result = AuthenticodeVerifier.VerifyFile(path);
+        return result.Trusted
+               || AuthenticodeVerifier.LooksLikeMicrosoftPublisher(result.Publisher);
+    }
 
     private static string IdentifyWrapperLabel(string fileName)
     {

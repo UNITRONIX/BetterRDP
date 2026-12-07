@@ -34,6 +34,12 @@
                 OnContent="Włączony"
                 OffContent="Wyłączony"
                 Toggled="StartupToggle_Toggled" />
+            <ToggleSwitch
+                x:Name="TrayNotificationsToggle"
+                Header="Powiadomienia zasobnika (nowa sesja, rozłączenie, błąd silnika)"
+                OnContent="Włączone"
+                OffContent="Wyłączone"
+                Toggled="TrayNotificationsToggle_Toggled" />
             <ComboBox
                 x:Name="ThemeBox"
                 Header="Motyw"

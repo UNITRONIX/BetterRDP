@@ -29,4 +29,6 @@ public sealed record EngineStatus(
     bool SessionLimitLifted = false,
     /// <summary>True when ServiceDll matches the captured pre-engine Windows state (or stock termsrv).</summary>
     bool WindowsStateRestored = false,
-    EngineCollisionReport? Collision = null);
+    EngineCollisionReport? Collision = null,
+    /// <summary>SHA-256 / Authenticode summary for the Silnik page.</summary>
+    string? Integrity = null);

@@ -18,6 +18,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<string, Page> _pages = new(StringComparer.Ordinal);
     private AppWindow? _appWindow;
+    private HostEventWatcher? _watcher;
     private bool _navigationReady;
     private bool _exitRequested;
     private bool _trayReady;
@@ -143,19 +144,24 @@ public sealed partial class MainWindow : Window
             AppTrayIcon.DoubleClickCommand = show;
             AppTrayIcon.ContextFlyout = menu;
             AppTrayIcon.ForceCreate(enablesEfficiencyMode: false);
+
+            var tray = App.Services.GetRequiredService<ITrayNotifier>();
+            if (tray is TrayNotifier notifier)
+            {
+                notifier.Attach(AppTrayIcon);
+            }
+
+            _watcher = new HostEventWatcher(
+                App.Services.GetRequiredService<ISessionMonitor>(),
+                App.Services.GetRequiredService<ISessionHostEngine>(),
+                App.Services.GetRequiredService<IAppSettingsStore>(),
+                tray,
+                DispatcherQueue);
+            _watcher.Start();
         }
         catch (Exception ex)
         {
-            try
-            {
-                File.AppendAllText(
-                    Path.Combine(AppContext.BaseDirectory, "betterrdp-startup.log"),
-                    $"{DateTimeOffset.Now:o} tray failed: {ex}{Environment.NewLine}");
-            }
-            catch
-            {
-                // Ignore logging failures.
-            }
+            App.Services.GetRequiredService<IAppLog>().Error(nameof(MainWindow), $"Ikona zasobnika: {ex.Message}", ex);
         }
     }
 
@@ -163,6 +169,7 @@ public sealed partial class MainWindow : Window
     {
         if (_exitRequested)
         {
+            _watcher?.Stop();
             try
             {
                 AppTrayIcon.Dispose();
@@ -205,6 +212,7 @@ public sealed partial class MainWindow : Window
     private void ExitFromTrayCore()
     {
         _exitRequested = true;
+        _watcher?.Stop();
         try
         {
             AppTrayIcon.Dispose();

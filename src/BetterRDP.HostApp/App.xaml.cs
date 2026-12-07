@@ -1,3 +1,4 @@
+using BetterRDP.Core.Services;
 using BetterRDP.HostApp.Services;
 using BetterRDP.HostApp.ViewModels;
 using BetterRDP.WindowsHost;
@@ -19,6 +20,10 @@ public partial class App : Application
     {
         InitializeComponent();
         Services = ConfigureServices();
+        UnhandledException += OnUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+        Services.GetRequiredService<IAppLog>().Info(nameof(App), "Aplikacja startuje.");
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -50,11 +55,44 @@ public partial class App : Application
         var services = new ServiceCollection();
         services.AddBetterRdpWindowsHost();
         services.AddSingleton<IThemeApplier, ThemeApplier>();
+        services.AddSingleton<ITrayNotifier, TrayNotifier>();
         services.AddSingleton<SessionsViewModel>();
         services.AddSingleton<UsersViewModel>();
         services.AddSingleton<ConnectionViewModel>();
         services.AddSingleton<EngineViewModel>();
         services.AddSingleton<SettingsViewModel>();
         return services.BuildServiceProvider();
+    }
+
+    private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        TryLog("UnhandledException", e.Exception);
+        e.Handled = true;
+    }
+
+    private static void OnDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
+    {
+        if (e.ExceptionObject is Exception exception)
+        {
+            TryLog("AppDomain.UnhandledException", exception);
+        }
+    }
+
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        TryLog("TaskScheduler.UnobservedTaskException", e.Exception);
+        e.SetObserved();
+    }
+
+    private static void TryLog(string source, Exception exception)
+    {
+        try
+        {
+            Services.GetRequiredService<IAppLog>().Error(source, exception.Message, exception);
+        }
+        catch
+        {
+            // Ignore logging failures during crash paths.
+        }
     }
 }

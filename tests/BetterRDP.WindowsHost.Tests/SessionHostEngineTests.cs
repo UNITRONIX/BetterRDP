@@ -232,4 +232,153 @@ public sealed class SessionHostEngineTests
         Assert.Equal(EngineHealth.Degraded, status.Health);
         Assert.Contains("pozostałości", status.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void Evaluate_not_installed_when_linked_dll_missing()
+    {
+        var status = SessionHostEngine.Evaluate(
+            @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.dll",
+            linkedEngineDllExists: false,
+            engineFilesOnDisk: false,
+            termsrvVersion: "10.0.22621.1",
+            iniPath: null,
+            iniText: null,
+            termServiceRunning: true);
+
+        Assert.Equal(EngineCapability.NotInstalled, status.Capability);
+        Assert.Equal(EngineHealth.Unhealthy, status.Health);
+        Assert.False(status.SessionLimitLifted);
+        Assert.Contains("plik nie istnieje", status.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Evaluate_unsupported_when_ini_missing_beside_dll()
+    {
+        var status = SessionHostEngine.Evaluate(
+            @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.dll",
+            linkedEngineDllExists: true,
+            engineFilesOnDisk: true,
+            termsrvVersion: "10.0.22621.1",
+            iniPath: null,
+            iniText: null,
+            termServiceRunning: true);
+
+        Assert.Equal(EngineCapability.Unsupported, status.Capability);
+        Assert.True(status.SessionLimitLifted);
+        Assert.Contains("INI", status.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Evaluate_unsupported_when_termsrv_version_unknown()
+    {
+        var status = SessionHostEngine.Evaluate(
+            @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.dll",
+            linkedEngineDllExists: true,
+            engineFilesOnDisk: true,
+            termsrvVersion: null,
+            iniPath: @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.ini",
+            iniText: "[10.0.22621.1]\r\nSingleUserPatch.x64=1\r\n",
+            termServiceRunning: true);
+
+        Assert.Equal(EngineCapability.Unsupported, status.Capability);
+        Assert.True(status.SessionLimitLifted);
+        Assert.Contains("wersji termsrv", status.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Evaluate_conflicted_for_foreign_wrapper_without_prebuilt_report()
+    {
+        var status = SessionHostEngine.Evaluate(
+            @"C:\Program Files\RDP Wrapper\rdpwrap.dll",
+            linkedEngineDllExists: false,
+            engineFilesOnDisk: false,
+            termsrvVersion: "10.0.22621.1",
+            iniPath: null,
+            iniText: null,
+            termServiceRunning: true);
+
+        Assert.Equal(EngineCapability.Conflicted, status.Capability);
+        Assert.False(status.SessionLimitLifted);
+        Assert.True(status.Collision!.HasBlocking);
+    }
+
+    [Theory]
+    [InlineData(EngineCapability.Ready, true)]
+    [InlineData(EngineCapability.Unsupported, true)]
+    [InlineData(EngineCapability.NotInstalled, false)]
+    [InlineData(EngineCapability.Disabled, false)]
+    [InlineData(EngineCapability.Conflicted, false)]
+    public void Evaluate_session_limit_lifted_only_when_wrapper_linked(EngineCapability capability, bool expectedLifted)
+    {
+        var status = capability switch
+        {
+            EngineCapability.Ready => SessionHostEngine.Evaluate(
+                @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.dll",
+                linkedEngineDllExists: true,
+                engineFilesOnDisk: true,
+                termsrvVersion: "10.0.22621.1",
+                iniPath: @"C:\x\BetterRDP.SessionEngine.ini",
+                iniText: "[10.0.22621.1]\r\nSingleUserPatch.x64=1\r\n",
+                termServiceRunning: true),
+            EngineCapability.Unsupported => SessionHostEngine.Evaluate(
+                @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.dll",
+                linkedEngineDllExists: true,
+                engineFilesOnDisk: true,
+                termsrvVersion: "10.0.99999.1",
+                iniPath: @"C:\x\BetterRDP.SessionEngine.ini",
+                iniText: "[10.0.22621.1]\r\nSingleUserPatch.x64=1\r\n",
+                termServiceRunning: true),
+            EngineCapability.NotInstalled => SessionHostEngine.Evaluate(
+                @"%SystemRoot%\System32\termsrv.dll",
+                linkedEngineDllExists: false,
+                engineFilesOnDisk: false,
+                termsrvVersion: "10.0.22621.1",
+                iniPath: null,
+                iniText: null,
+                termServiceRunning: true),
+            EngineCapability.Disabled => SessionHostEngine.Evaluate(
+                @"%SystemRoot%\System32\termsrv.dll",
+                linkedEngineDllExists: false,
+                engineFilesOnDisk: true,
+                termsrvVersion: "10.0.22621.1",
+                iniPath: @"C:\x\BetterRDP.SessionEngine.ini",
+                iniText: "[10.0.22621.1]\r\nSingleUserPatch.x64=1\r\n",
+                termServiceRunning: true),
+            EngineCapability.Conflicted => SessionHostEngine.Evaluate(
+                @"C:\Program Files\RDP Wrapper\rdpwrap.dll",
+                linkedEngineDllExists: false,
+                engineFilesOnDisk: false,
+                termsrvVersion: "10.0.22621.1",
+                iniPath: null,
+                iniText: null,
+                termServiceRunning: true,
+                collision: new EngineCollisionReport(
+                [
+                    new EngineCollisionFinding("foreign-servicedll", "obcy", EngineCollisionSeverity.Blocking)
+                ])),
+            _ => throw new ArgumentOutOfRangeException(nameof(capability))
+        };
+
+        Assert.Equal(capability, status.Capability);
+        Assert.Equal(expectedLifted, status.SessionLimitLifted);
+    }
+
+    [Fact]
+    public void EngineFilesPresent_requires_dll_and_ini()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "BetterRDP-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            Assert.False(SessionHostEngine.EngineFilesPresent(dir));
+            File.WriteAllText(Path.Combine(dir, EngineLayout.DllFileName), "x");
+            Assert.False(SessionHostEngine.EngineFilesPresent(dir));
+            File.WriteAllText(Path.Combine(dir, EngineLayout.IniFileName), "[Main]\r\n");
+            Assert.True(SessionHostEngine.EngineFilesPresent(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

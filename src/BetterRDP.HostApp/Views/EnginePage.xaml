@@ -47,6 +47,13 @@
                         TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Margin="0,8,0,0" Spacing="2">
+                    <TextBlock Opacity="0.7" FontSize="12" Text="Integralność / Authenticode" />
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="{x:Bind ViewModel.Integrity, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Margin="0,8,0,0" Spacing="2">
                     <TextBlock Opacity="0.7" FontSize="12" Text="Health check" />
                     <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.Health, Mode=OneWay}" />
                     <TextBlock

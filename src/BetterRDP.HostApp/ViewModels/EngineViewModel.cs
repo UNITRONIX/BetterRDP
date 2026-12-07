@@ -8,8 +8,13 @@ namespace BetterRDP.HostApp.ViewModels;
 public partial class EngineViewModel : ObservableObject
 {
     private readonly ISessionHostEngine _engine;
+    private readonly IAppLog _log;
 
-    public EngineViewModel(ISessionHostEngine engine) => _engine = engine;
+    public EngineViewModel(ISessionHostEngine engine, IAppLog log)
+    {
+        _engine = engine;
+        _log = log;
+    }
 
     [ObservableProperty]
     private string capability = "…";
@@ -28,6 +33,15 @@ public partial class EngineViewModel : ObservableObject
 
     [ObservableProperty]
     private string sessionLimit = "—";
+
+    [ObservableProperty]
+    private string windowsState = "—";
+
+    [ObservableProperty]
+    private string collision = "—";
+
+    [ObservableProperty]
+    private string integrity = "—";
 
     [ObservableProperty]
     private string? errorMessage;
@@ -110,9 +124,12 @@ public partial class EngineViewModel : ObservableObject
     {
         Notice = null;
         await _engine.DisableAsync(CancellationToken.None);
-        Apply(await _engine.GetStatusAsync(CancellationToken.None));
+        var status = await _engine.GetStatusAsync(CancellationToken.None);
+        Apply(status);
         ErrorMessage = null;
-        Notice = "Silnik wyłączony — stock termsrv.dll. Bezpieczne przed Windows Update; pliki silnika zachowane.";
+        Notice = status.WindowsStateRestored
+            ? "Przywrócono oryginalny stan Windows (ServiceDll → termsrv). TermService działa; pliki silnika zachowane."
+            : "Silnik wyłączony. Sprawdź health — przywracanie stanu Windows może być niekompletne.";
     });
 
     private async Task RunBusy(Func<Task> action)
@@ -124,14 +141,15 @@ public partial class EngineViewModel : ObservableObject
         }
         catch (Exception exception)
         {
+            _log.Error(nameof(EngineViewModel), exception.Message, exception);
             ErrorMessage = exception.Message;
             try
             {
                 Apply(await _engine.GetStatusAsync(CancellationToken.None));
             }
-            catch
+            catch (Exception statusException)
             {
-                // keep previous UI state
+                _log.Warning(nameof(EngineViewModel), $"Nie udało się odświeżyć statusu po błędzie: {statusException.Message}");
             }
         }
         finally
@@ -172,6 +190,7 @@ public partial class EngineViewModel : ObservableObject
             EngineCapability.Ready => "Gotowy (włączony)",
             EngineCapability.Disabled => "Wyłączony (bezpieczny WU)",
             EngineCapability.NotInstalled => "Nie zainstalowany",
+            EngineCapability.Conflicted => "Kolizja z innym wrapperem",
             EngineCapability.Unsupported => "Build nieobsługiwany",
             _ => "Nieznany"
         };
@@ -188,6 +207,20 @@ public partial class EngineViewModel : ObservableObject
         SessionLimit = status.SessionLimitLifted
             ? "Wyłączony (wiele sesji)"
             : "Włączony (1 sesja Windows)";
+        WindowsState = status.WindowsStateRestored
+            ? "Przywrócony (stock Windows)"
+            : status.SessionLimitLifted
+                ? "Zmodyfikowany (silnik aktywny)"
+                : status.Capability == EngineCapability.Conflicted
+                    ? "Konflikt (obcy wrapper / patch)"
+                    : "Niepewny / obcy";
+        var report = status.Collision;
+        Collision = report is null || !report.HasAny
+            ? "Brak"
+            : report.HasBlocking
+                ? "Blokująca — " + report.Summary
+                : "Ostrzeżenie — " + report.Summary;
+        Integrity = string.IsNullOrWhiteSpace(status.Integrity) ? "—" : status.Integrity;
         IsReady = status.Capability == EngineCapability.Ready;
         OnPropertyChanged(nameof(IsReady));
         NotifyCommandState();

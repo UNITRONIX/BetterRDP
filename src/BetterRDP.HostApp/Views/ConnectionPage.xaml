@@ -20,7 +20,7 @@
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                 Severity="Error" />
             <InfoBar
-                IsClosable="False"
+                IsClosable="True"
                 IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
                 Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
                 Severity="Success" />
@@ -41,6 +41,52 @@
                 <controls:StatusTile Grid.Row="1" Grid.Column="1" Title="Nasłuch" Value="{x:Bind ViewModel.ListeningState, Mode=OneWay}" />
                 <controls:StatusTile Grid.Row="1" Grid.Column="2" Title="Port" Value="{x:Bind ViewModel.PortText, Mode=OneWay}" />
             </Grid>
+
+            <Border MaxWidth="720" HorizontalAlignment="Left" Style="{StaticResource HostCardStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontWeight="SemiBold" Text="Pulpit zdalny i zapora" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="Włącz tylko zezwala na połączenia RDP. Port w zaporze otwierasz osobno — także gdy reguła BetterRDP już istnieje, ale jest wyłączona."
+                        TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            Click="Enable_Click"
+                            Content="Włącz"
+                            IsEnabled="{x:Bind ViewModel.CanEnableRemoteDesktop, Mode=OneWay}"
+                            Style="{ThemeResource AccentButtonStyle}" />
+                        <Button
+                            Click="Disable_Click"
+                            Content="Wyłącz"
+                            IsEnabled="{x:Bind ViewModel.CanDisableRemoteDesktop, Mode=OneWay}" />
+                        <Button
+                            Click="Firewall_Click"
+                            Content="Otwórz port w zaporze"
+                            IsEnabled="{x:Bind ViewModel.CanOpenFirewall, Mode=OneWay}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Header="Network Level Authentication (NLA)"
+                        IsEnabled="{x:Bind ViewModel.CanToggleNla, Mode=OneWay}"
+                        IsOn="{x:Bind ViewModel.NlaRequired, Mode=TwoWay}"
+                        OffContent="Wyłączone"
+                        OnContent="Wymagane" />
+                </StackPanel>
+            </Border>
+
+            <Border MaxWidth="720" HorizontalAlignment="Left" Style="{StaticResource HostCardStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontWeight="SemiBold" Text="Diagnostyka portu" />
+                    <TextBlock
+                        Text="{x:Bind ViewModel.DiagnosticSummary, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <Button
+                        HorizontalAlignment="Left"
+                        Click="Diagnose_Click"
+                        Content="Uruchom diagnostykę"
+                        IsEnabled="{x:Bind ViewModel.CanDiagnose, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
             <ComboBox
                 Header="Adres w pliku połączenia"
                 HorizontalAlignment="Stretch"
@@ -49,8 +95,16 @@
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Click="Export_Click" Content="Eksportuj plik .rdp" Style="{ThemeResource AccentButtonStyle}" />
                 <Button Click="Copy_Click" Content="Kopiuj polecenie mstsc" />
-                <Button Click="Refresh_Click" Content="Odśwież" />
+                <Button
+                    Click="Refresh_Click"
+                    Content="Odśwież"
+                    IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}" />
             </StackPanel>
+            <ProgressRing
+                Width="28"
+                Height="28"
+                HorizontalAlignment="Left"
+                IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
         </StackPanel>
     </ScrollViewer>
 </Page>

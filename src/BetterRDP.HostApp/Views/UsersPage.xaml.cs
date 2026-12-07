@@ -1,3 +1,4 @@
+using BetterRDP.Core.Models;
 using BetterRDP.HostApp.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,21 +24,122 @@ public sealed partial class UsersPage : Page
 
     private async void Add_Click(object sender, RoutedEventArgs e) => await AddAsync();
 
+    private async void Create_Click(object sender, RoutedEventArgs e) => await CreateAsync();
+
     private async void UserBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter)
+        if (e.Key != VirtualKey.Enter)
         {
-            e.Handled = true;
+            return;
+        }
+
+        e.Handled = true;
+        if (ViewModel.IsCreateMode)
+        {
+            await CreateAsync();
+        }
+        else
+        {
             await AddAsync();
         }
     }
 
     private async Task AddAsync()
     {
-        await ViewModel.AddAsync(UserBox.Text);
+        await ViewModel.AddExistingAsync(UserBox.Text);
         if (!ViewModel.HasError)
         {
-            UserBox.Text = "";
+            UserBox.Text = string.Empty;
         }
+    }
+
+    private async Task CreateAsync()
+    {
+        var password = NewUserPasswordBox.Password;
+        var confirmation = NewUserConfirmBox.Password;
+        await ViewModel.CreateLocalUserAsync(UserBox.Text, password, confirmation);
+        if (!ViewModel.HasError)
+        {
+            UserBox.Text = string.Empty;
+            NewUserPasswordBox.Password = string.Empty;
+            NewUserConfirmBox.Password = string.Empty;
+        }
+    }
+
+    private async void Remove_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: RdpUser user })
+        {
+            return;
+        }
+
+        var confirmed = await ConfirmAsync(
+            "Usunąć z grupy Pulpitu zdalnego?",
+            $"{user.AccountName} straci prawo do logowania przez pulpit zdalny. Konto w systemie zostanie — nie zostanie usunięte.");
+        if (confirmed)
+        {
+            await ViewModel.RemoveAsync(user);
+        }
+    }
+
+    private async void SetPassword_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: RdpUser user } || !user.CanManagePassword)
+        {
+            return;
+        }
+
+        var passwordBox = new PasswordBox
+        {
+            Header = "Nowe hasło",
+            PasswordRevealMode = PasswordRevealMode.Hidden,
+            PlaceholderText = "Nowe hasło"
+        };
+        var confirmationBox = new PasswordBox
+        {
+            Header = "Powtórz hasło",
+            PasswordRevealMode = PasswordRevealMode.Hidden,
+            PlaceholderText = "Powtórz hasło"
+        };
+
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(passwordBox);
+        panel.Children.Add(confirmationBox);
+
+        var dialog = new ContentDialog
+        {
+            Title = $"Zmień hasło · {user.AccountName}",
+            Content = panel,
+            PrimaryButtonText = "Zmień hasło",
+            CloseButtonText = "Anuluj",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            passwordBox.Password = string.Empty;
+            confirmationBox.Password = string.Empty;
+            return;
+        }
+
+        await ViewModel.SetPasswordAsync(user, passwordBox.Password, confirmationBox.Password);
+        passwordBox.Password = string.Empty;
+        confirmationBox.Password = string.Empty;
+    }
+
+    private async Task<bool> ConfirmAsync(string title, string message)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = message,
+            PrimaryButtonText = "Kontynuuj",
+            CloseButtonText = "Anuluj",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 }

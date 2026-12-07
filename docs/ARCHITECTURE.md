@@ -41,8 +41,17 @@ The host app watches and manages those sessions through `wtsapi32`. It also show
 | --- | --- |
 | `NotInstalled` | No engine files under Program Files; stock `termsrv.dll`. |
 | `Disabled` | Engine files present, but `ServiceDll` is stock `termsrv.dll` — **safe for Windows Update**; single-session limit applies. |
+| `Conflicted` | Another RDP/termsrv wrapper or on-disk patch blocks BetterRDP (Install/Enable refused). |
 | `Unsupported` | Our wrapper is linked, but INI has no section for the current `termsrv.dll` FileVersion. |
 | `Ready` | Wrapper linked + matching INI section; session limit lifted. |
+
+**Collision scan** (Silnik → Kolizje) runs on every status refresh:
+
+| Signal | Severity | Effect |
+| --- | --- | --- |
+| `ServiceDll` points at a non-BetterRDP / non-`termsrv` DLL (e.g. `rdpwrap.dll`) | Blocking | `Conflicted`; Install/Enable throw |
+| Backup copies of `termsrv.dll` in System32, or untrusted CompanyName without valid trust | Blocking | Same |
+| Leftover RDP Wrapper files under Program Files / ProgramData | Warning | Status stays usable; health Degraded; Install still allowed |
 
 Native payload lives under `native/BetterRDP.SessionEngine/`. The wrapper loads original `termsrv.dll` and patches it **in memory** only (disk `termsrv.dll` stays untouched).
 
@@ -52,10 +61,12 @@ Native payload lives under `native/BetterRDP.SessionEngine/`. The wrapper loads 
 | --- | --- |
 | Install | Copy payload → Program Files, set `ServiceDll`, restart TermService (limit lifted). |
 | Enable | Point `ServiceDll` at installed wrapper (files must exist); optional refresh from publish payload. |
-| Disable | Restore `ServiceDll` to stock `termsrv.dll`, restart — **keep files**. Use before Windows Update. |
-| Uninstall | Restore stock `ServiceDll` if needed, restart, delete engine files. |
+| Disable | Restore **captured** pre-engine `ServiceDll` (from `windows-state.json`), restart TermService, **verify** ServiceDll + running service — **keep files**. Use before Windows Update. |
+| Uninstall | Same Windows restore + verify, then delete engine files (including the state snapshot). |
 
-Status includes health check (TermService, ServiceDll, DLL/INI, build) and whether the session limit is lifted.
+Before the first Install/Enable, BetterRDP writes `%ProgramFiles%\BetterRDP\Engine\windows-state.json` with the original `ServiceDll` path and registry value kind. Disable/Uninstall restore that snapshot instead of assuming a hard-coded path.
+
+Status includes health check (TermService, ServiceDll, DLL/INI, build), whether the session limit is lifted, and whether Windows state is restored.
 
 Build the native DLL with `native/BetterRDP.SessionEngine/build.ps1` (VS C++ x64 tools). `scripts/publish-host.ps1` copies `Engine\` next to `BetterRDP.exe`.
 
@@ -80,6 +91,7 @@ tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists, INI catalo
 - `IRdpUserDirectory` — members of the well-known group `S-1-5-32-555` (Remote Desktop Users, localized name).
 - `IRdpListenerConfig` — read/write `RDP-Tcp\PortNumber`, restart `TermService` and the services that depend on it.
 - `ISessionHostEngine` — status/health; `InstallAsync` / `UninstallAsync` / `EnableAsync` / `DisableAsync`.
+- `IAppLog` — local daily logs under `%LocalAppData%\BetterRDP\logs\` (`host-yyyyMMdd.log`). ViewModel failures write `Error` entries and still surface the message in page `InfoBar`s. **Ustawienia** shows the folder path, opens Explorer, and lists recent errors.
 
 The app manifest requests administrator rights because disconnect, logoff, the listener port, and the local group require them. Session enumeration itself is a query.
 
@@ -87,22 +99,31 @@ The app manifest requests administrator rights because disconnect, logoff, the l
 
 WinUI 3, Mica, a left `NavigationView`, and session cards. The host is **single-instance**: a second launch redirects activation to the running process (`AppInstance`) and restores the main window instead of adding another tray icon.
 
+`HostEventWatcher` polls sessions and engine health in the background (same interval as Sesje). Tray balloons fire for a new live RDP session, an RDP disconnect (or vanished live session), and an engine health transition to Unhealthy / Degraded from Healthy. The first snapshot is a baseline so startup does not spam. Toggle: **Ustawienia → Powiadomienia zasobnika**.
 
 | Page | Contents |
 | --- | --- |
 | Sesje | User, id, state, console vs RDP, client address. Disconnect, logoff, message. |
 | Użytkownicy | Remote Desktop Users, plus add account. |
-| Połączenie | Host status; enable/disable RDP; NLA toggle; open listener port in firewall; port diagnostics; export `.rdp`, copy `mstsc /v:`. |
-| Silnik | Capability, session limit, `termsrv` version, health. Enable / Disable / Install / Uninstall / Refresh. |
-| Ustawienia | Refresh interval, per-user startup, tray notifications, theme, listener port. |
-
-`HostEventWatcher` polls sessions and engine health in the background (same interval as Sesje). Tray balloons fire for a new live RDP session, an RDP disconnect (or vanished live session), and an engine health transition to Unhealthy / Degraded from Healthy. The first snapshot is a baseline so startup does not spam. Toggle: **Ustawienia → Powiadomienia zasobnika**.
+| Połączenie | Host status, export `.rdp`, copy `mstsc /v:`. |
+| Silnik | Capability, session limit, Windows state, collision scan, `termsrv` version, health. Enable / Disable / Install / Uninstall / Refresh. |
+| Ustawienia | Refresh interval, per-user startup, tray notifications, theme, listener port, local logs. |
 
 Listener, idle, and empty disconnected sessions are hidden. They are not people. A disconnected session that still has a user stays on the board so it can be logged off.
 
 ## Package
 
 The shipping build is a self-contained unpackaged `win-x64` executable (`scripts/publish-host.ps1`). An MSIX package cannot request `requireAdministrator`, so it is not the admin host package. `app.manifest` carries the elevation request.
+
+The Windows installer is Inno Setup (`installer/BetterRDP.iss`, built by `scripts/build-installer.ps1`):
+
+| Capability | Behavior |
+| --- | --- |
+| UAC | `PrivilegesRequired=admin` — Setup and the installed host both elevate. |
+| Install dir | `%ProgramFiles%\BetterRDP` with the publish payload (including `Engine\`). |
+| Shortcuts | Start Menu always; optional desktop icon. |
+| Autostart | Optional HKCU `Run\BetterRDP` (same key the Settings page uses). |
+| Uninstall | Add/Remove Programs; stops `BetterRDP.exe`, restores stock `ServiceDll` via `restore-termservice.ps1` when the engine was linked, then removes files. |
 
 ## Out of scope
 

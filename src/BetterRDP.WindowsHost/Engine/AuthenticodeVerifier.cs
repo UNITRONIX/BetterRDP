@@ -20,9 +20,9 @@ public static class AuthenticodeVerifier
             return new AuthenticodeResult(false, false, null, "Plik nie istnieje.");
         }
 
-        string? publisher = TryReadPublisher(path);
-        var trustOk = IsTrusted(path) || LooksLikeMicrosoftPublisher(publisher);
-        if (!trustOk)
+        var publisher = TryReadPublisher(path);
+        var trusted = IsTrusted(path);
+        if (!trusted)
         {
             return new AuthenticodeResult(
                 Signed: publisher is not null,
@@ -30,7 +30,7 @@ public static class AuthenticodeVerifier
                 Publisher: publisher,
                 Detail: publisher is null
                     ? "Brak zaufanego podpisu Authenticode."
-                    : $"Podpis/wydawca nieufny: {publisher}.");
+                    : $"Podpis obecny, ale niedostatecznie zaufany ({publisher}).");
         }
 
         return new AuthenticodeResult(

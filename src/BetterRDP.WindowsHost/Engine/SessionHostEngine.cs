@@ -75,7 +75,7 @@ public sealed class SessionHostEngine : ISessionHostEngine
             }
         }
 
-        return Evaluate(
+        var status = Evaluate(
             serviceDll,
             linkedDllExists,
             filesOnDisk,
@@ -85,6 +85,54 @@ public sealed class SessionHostEngine : ISessionHostEngine
             TermService.IsRunning(),
             windowsRestored,
             collision);
+
+        return AttachIntegrity(status, filesOnDisk);
+    }
+
+    private static EngineStatus AttachIntegrity(EngineStatus status, bool filesOnDisk)
+    {
+        if (!filesOnDisk)
+        {
+            return status with { Integrity = "Brak plików silnika" };
+        }
+
+        try
+        {
+            var report = EngineHardening.InspectDirectory(EngineLayout.ProgramFilesEngineDirectory);
+            var summary = EngineHardening.FormatSummary(report);
+            var healthParts = string.IsNullOrWhiteSpace(status.HealthDetail)
+                ? summary
+                : status.HealthDetail + " · " + summary;
+
+            var health = status.Health;
+            if (report.Hash.State is EngineIntegrityState.Mismatch or EngineIntegrityState.Invalid)
+            {
+                health = EngineHealth.Unhealthy;
+            }
+            else if (report.Hash.State == EngineIntegrityState.MissingManifest
+                     || report.Signature is { Trusted: false })
+            {
+                if (health == EngineHealth.Healthy)
+                {
+                    health = EngineHealth.Degraded;
+                }
+            }
+
+            return status with
+            {
+                Integrity = summary,
+                Health = health,
+                HealthDetail = healthParts
+            };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or HostOperationException)
+        {
+            return status with
+            {
+                Integrity = "Nie udało się sprawdzić: " + exception.Message,
+                Health = status.Health == EngineHealth.Healthy ? EngineHealth.Degraded : status.Health
+            };
+        }
     }
 
     /// <summary>Pure status decision used by unit tests.</summary>
@@ -291,6 +339,7 @@ public sealed class SessionHostEngine : ISessionHostEngine
     {
         cancellationToken.ThrowIfCancellationRequested();
         EnsureNoCollisions(blockingOnly: true);
+        EngineHardening.EnsureSafeToDeploy(EngineLayout.PayloadEngineDirectory(_payloadRoot));
         DeployPayload(cancellationToken);
         CaptureOriginalWindowsStateIfNeeded();
         PointServiceDllAtEngine();
@@ -339,12 +388,21 @@ public sealed class SessionHostEngine : ISessionHostEngine
             throw new HostOperationException("Niekompletna instalacja silnika (DLL/INI). Zainstaluj ponownie.");
         }
 
+        var payloadDir = EngineLayout.PayloadEngineDirectory(_payloadRoot);
         var payloadDll = EngineLayout.PayloadDllPath(_payloadRoot);
         var payloadIni = EngineLayout.PayloadIniPath(_payloadRoot);
         if (File.Exists(payloadDll) && File.Exists(payloadIni))
         {
+            EngineHardening.EnsureSafeToDeploy(payloadDir);
+            DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesDllPath, "enable-refresh");
             File.Copy(payloadDll, EngineLayout.ProgramFilesDllPath, overwrite: true);
             File.Copy(payloadIni, EngineLayout.ProgramFilesIniPath, overwrite: true);
+            CopyIntegrityManifest(payloadDir, EngineLayout.ProgramFilesEngineDirectory);
+        }
+        else
+        {
+            // Re-enable existing Program Files install — still refuse tampered payloads.
+            EngineHardening.EnsureSafeToDeploy(EngineLayout.ProgramFilesEngineDirectory);
         }
 
         CaptureOriginalWindowsStateIfNeeded();
@@ -446,6 +504,7 @@ public sealed class SessionHostEngine : ISessionHostEngine
 
     private void DeployPayload(CancellationToken cancellationToken)
     {
+        var payloadDir = EngineLayout.PayloadEngineDirectory(_payloadRoot);
         var payloadDll = EngineLayout.PayloadDllPath(_payloadRoot);
         var payloadIni = EngineLayout.PayloadIniPath(_payloadRoot);
         if (!File.Exists(payloadDll))
@@ -460,16 +519,33 @@ public sealed class SessionHostEngine : ISessionHostEngine
                 $"Brak {EngineLayout.IniFileName} w folderze Engine obok BetterRDP.exe.");
         }
 
+        DiskPatchGuard.EnsureNotTermsrvOnDisk(payloadDll, "deploy");
+        DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesDllPath, "deploy");
+        DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesIniPath, "deploy");
+
         var targetDir = EngineLayout.ProgramFilesEngineDirectory;
         Directory.CreateDirectory(targetDir);
         cancellationToken.ThrowIfCancellationRequested();
         File.Copy(payloadDll, EngineLayout.ProgramFilesDllPath, overwrite: true);
         File.Copy(payloadIni, EngineLayout.ProgramFilesIniPath, overwrite: true);
-        var noticeSrc = Path.Combine(EngineLayout.PayloadEngineDirectory(_payloadRoot), "NOTICE");
+        CopyIntegrityManifest(payloadDir, targetDir);
+        var noticeSrc = Path.Combine(payloadDir, "NOTICE");
         if (File.Exists(noticeSrc))
         {
             File.Copy(noticeSrc, Path.Combine(targetDir, "NOTICE"), overwrite: true);
         }
+    }
+
+    private static void CopyIntegrityManifest(string sourceDir, string targetDir)
+    {
+        var src = Path.Combine(sourceDir, EngineLayout.IntegrityFileName);
+        if (!File.Exists(src))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(targetDir);
+        File.Copy(src, Path.Combine(targetDir, EngineLayout.IntegrityFileName), overwrite: true);
     }
 
     private static void PointServiceDllAtEngine()

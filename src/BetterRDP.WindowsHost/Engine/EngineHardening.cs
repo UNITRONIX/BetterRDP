@@ -4,44 +4,35 @@ using BetterRDP.Core.Engine;
 namespace BetterRDP.WindowsHost.Engine;
 
 /// <summary>
-/// Install/Enable gates: payload integrity, optional Authenticode, Microsoft-signed termsrv.
+/// Install/Enable gates: payload integrity, optional Authenticode, no disk writes to termsrv.
 /// </summary>
 public static class EngineHardening
 {
-    public static EngineIntegrityReport InspectPayload(string payloadDirectory)
+    public static EngineIntegrityReport InspectDirectory(string directory)
     {
-        var manifestPath = Path.Combine(payloadDirectory, EngineIntegrityManifest.FileName);
-        var dllPath = Path.Combine(payloadDirectory, EngineLayout.DllFileName);
-        var iniPath = Path.Combine(payloadDirectory, EngineLayout.IniFileName);
-
+        var dllPath = Path.Combine(directory, EngineLayout.DllFileName);
+        var iniPath = Path.Combine(directory, EngineLayout.IniFileName);
         DiskPatchGuard.EnsureNotTermsrvOnDisk(dllPath, "inspect");
         DiskPatchGuard.EnsureNotTermsrvOnDisk(iniPath, "inspect");
 
+        var manifestPath = Path.Combine(directory, EngineIntegrityManifest.FileName);
         var manifest = EngineIntegrityManifest.TryLoadFile(manifestPath);
-        EngineIntegrityVerdict hashVerdict;
-        if (manifest is null)
-        {
-            hashVerdict = new EngineIntegrityVerdict(
+        EngineIntegrityVerdict hashVerdict = manifest is null
+            ? new EngineIntegrityVerdict(
                 EngineIntegrityState.MissingManifest,
-                "Brak engine.integrity.json — build developerski bez manifestu SHA-256.");
-        }
-        else
-        {
-            hashVerdict = manifest.VerifyDirectory(payloadDirectory);
-        }
+                "Brak engine.integrity.json — build developerski bez manifestu SHA-256.")
+            : manifest.VerifyDirectory(directory);
 
-        AuthenticodeResult? signature = null;
-        if (File.Exists(dllPath))
-        {
-            signature = AuthenticodeVerifier.VerifyFile(dllPath);
-        }
+        AuthenticodeResult? signature = File.Exists(dllPath)
+            ? AuthenticodeVerifier.VerifyFile(dllPath)
+            : null;
 
         return new EngineIntegrityReport(manifest, hashVerdict, signature, dllPath, iniPath);
     }
 
     public static void EnsureSafeToDeploy(string payloadDirectory)
     {
-        var report = InspectPayload(payloadDirectory);
+        var report = InspectDirectory(payloadDirectory);
         if (!File.Exists(report.DllPath) || !File.Exists(report.IniPath))
         {
             throw new HostOperationException("Niekompletny payload silnika (DLL/INI).");
@@ -62,83 +53,37 @@ public static class EngineHardening
                 "1",
                 StringComparison.Ordinal);
 
-        if (requireSignature)
-        {
-            if (report.Signature is null || !report.Signature.Trusted)
-            {
-                throw new HostOperationException(
-                    "Wymagany zaufany podpis Authenticode dla BetterRDP.SessionEngine.dll "
-                    + (report.Signature?.Detail ?? "(brak wyniku weryfikacji)."));
-            }
-        }
-
-        EnsureTermsrvMicrosoftSigned();
-    }
-
-    public static void EnsureTermsrvMicrosoftSigned()
-    {
-        var termsrv = TermServiceDllConfig.DefaultTermsrvPath;
-        if (!File.Exists(termsrv))
-        {
-            throw new HostOperationException("Brak System32\\termsrv.dll — przerwano (ochrona przed patchowaniem).");
-        }
-
-        var result = AuthenticodeVerifier.VerifyFile(termsrv);
-        if (!result.Trusted || !AuthenticodeVerifier.LooksLikeMicrosoftPublisher(result.Publisher))
+        if (requireSignature && (report.Signature is null || !report.Signature.Trusted))
         {
             throw new HostOperationException(
-                "System32\\termsrv.dll nie ma zaufanego podpisu Microsoft. "
-                + "BetterRDP odmawia podpięcia silnika (ochrona przed przypadkowym/zmodyfikowanym termsrv). "
-                + result.Detail);
+                "Wymagany zaufany podpis Authenticode dla BetterRDP.SessionEngine.dll. "
+                + (report.Signature?.Detail ?? "Brak wyniku weryfikacji."));
         }
     }
 
-    public static string FormatHealthLine(EngineIntegrityReport? installedReport, AuthenticodeResult? termsrvSignature)
+    public static string FormatSummary(EngineIntegrityReport? report)
     {
-        var parts = new List<string>();
-        if (installedReport is null)
+        if (report is null)
         {
-            parts.Add("Integralność: brak plików");
-        }
-        else
-        {
-            parts.Add(installedReport.Hash.State switch
-            {
-                EngineIntegrityState.Trusted => "Integralność: OK",
-                EngineIntegrityState.MissingManifest => "Integralność: brak manifestu",
-                EngineIntegrityState.Mismatch => "Integralność: MISMATCH",
-                EngineIntegrityState.Invalid => "Integralność: błąd",
-                _ => "Integralność: ?"
-            });
-
-            if (installedReport.Signature is null)
-            {
-                parts.Add("Podpis silnika: brak DLL");
-            }
-            else if (installedReport.Signature.Trusted)
-            {
-                parts.Add("Podpis silnika: OK");
-            }
-            else
-            {
-                parts.Add("Podpis silnika: brak/niezaufany");
-            }
+            return "Brak plików silnika";
         }
 
-        if (termsrvSignature is null)
+        var hash = report.Hash.State switch
         {
-            parts.Add("Podpis termsrv: ?");
-        }
-        else if (termsrvSignature.Trusted && AuthenticodeVerifier.LooksLikeMicrosoftPublisher(termsrvSignature.Publisher))
-        {
-            parts.Add("Podpis termsrv: Microsoft");
-        }
-        else
-        {
-            parts.Add("Podpis termsrv: podejrzany");
-        }
+            EngineIntegrityState.Trusted => "SHA-256 OK",
+            EngineIntegrityState.MissingManifest => "brak manifestu",
+            EngineIntegrityState.Mismatch => "SHA-256 MISMATCH",
+            EngineIntegrityState.Invalid => "manifest błędny",
+            _ => "SHA-256 ?"
+        };
 
-        return string.Join(" · ", parts);
+        var sig = report.Signature is null
+            ? "podpis: brak DLL"
+            : report.Signature.Trusted
+                ? "Authenticode OK"
+                : "Authenticode brak/niezaufany";
+
+        return $"{hash} · {sig}";
     }
 }
 
