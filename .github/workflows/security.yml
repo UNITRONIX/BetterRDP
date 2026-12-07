@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   nuget-audit:
     name: NuGet advisories
@@ -63,12 +67,18 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: microsoft/setup-msbuild@v2
       - uses: github/codeql-action/init@v3
         with:
           languages: csharp
           config-file: ./.github/codeql/codeql-config.yml
       - name: Build
-        run: dotnet build BetterRDP.sln -c Release --nologo
+        env:
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: msbuild BetterRDP.sln -restore -p:Configuration=Release -nologo -v:m
       - name: Analyze
         uses: github/codeql-action/analyze@v3
         with:
