@@ -3,6 +3,7 @@ using BetterRDP.Core.Services;
 using BetterRDP.HostApp.Services;
 using BetterRDP.HostApp.ViewModels;
 using BetterRDP.HostApp.Views;
+using BetterRDP.WindowsHost.Security;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
@@ -23,8 +24,12 @@ public sealed partial class MainWindow : Window
     private bool _exitRequested;
     private bool _trayReady;
 
+    public OperatorModeViewModel Operator { get; }
+
     public MainWindow()
     {
+        Operator = App.Services.GetRequiredService<OperatorModeViewModel>();
+        Operator.ConfirmElevatedFallbackAsync = ConfirmElevatedOperatorFallbackAsync;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -36,10 +41,43 @@ public sealed partial class MainWindow : Window
         Activated += OnFirstActivated;
     }
 
+    private async void OperatorToggle_Click(object sender, RoutedEventArgs e)
+        => await Operator.ToggleAsync();
+
+    private async Task<bool> ConfirmElevatedOperatorFallbackAsync(string reason)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Hasło wymaga zmiany",
+            Content = reason
+                + Environment.NewLine
+                + Environment.NewLine
+                + "BetterRDP już działa z uprawnieniami administratora. "
+                + "Możesz odblokować tryb operatora bez ponownego LogonUser.",
+            PrimaryButtonText = "Odblokuj operatora",
+            CloseButtonText = "Anuluj",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Content.XamlRoot
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    private void Root_PointerMoved(object sender, PointerRoutedEventArgs e)
+        => Operator.NoteActivity();
+
+    private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
+        => Operator.NoteActivity();
+
     private void OnFirstActivated(object sender, WindowActivatedEventArgs args)
     {
         Activated -= OnFirstActivated;
         _navigationReady = true;
+        if (App.Services.GetService<OperatorSessionService>() is { } operatorSession)
+        {
+            operatorSession.OwnerHwnd = WindowNative.GetWindowHandle(this);
+        }
+
         if (Nav.MenuItems.Count > 0)
         {
             Nav.SelectedItem = Nav.MenuItems[0];

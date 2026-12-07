@@ -21,7 +21,7 @@ public sealed partial class UsersPage : Page
 
     private async void AddUser_Click(object sender, RoutedEventArgs e)
     {
-        if (!ViewModel.CanManage || ViewModel.IsBusy)
+        if (!ViewModel.CanMutateUsers)
         {
             return;
         }
@@ -144,7 +144,7 @@ public sealed partial class UsersPage : Page
     }
 
     private async void SaveRole_Click(object sender, RoutedEventArgs e)
-        => await ViewModel.ApplySelectedAccessLevelAsync();
+        => await ViewModel.SaveChangesAsync();
 
     private async void RetryGrant_Click(object sender, RoutedEventArgs e)
         => await ViewModel.RetryGrantRdpAsync();

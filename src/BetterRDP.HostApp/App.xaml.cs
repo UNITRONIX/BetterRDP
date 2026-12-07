@@ -56,6 +56,7 @@ public partial class App : Application
         services.AddBetterRdpWindowsHost();
         services.AddSingleton<IThemeApplier, ThemeApplier>();
         services.AddSingleton<ITrayNotifier, TrayNotifier>();
+        services.AddSingleton<OperatorModeViewModel>();
         services.AddSingleton<SessionsViewModel>();
         services.AddSingleton<UsersViewModel>();
         services.AddSingleton<ConnectionViewModel>();

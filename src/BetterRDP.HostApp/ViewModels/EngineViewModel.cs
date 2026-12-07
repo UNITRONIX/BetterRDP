@@ -17,11 +17,14 @@ public partial class EngineViewModel : ObservableObject
 {
     private readonly ISessionHostEngine _engine;
     private readonly IAppLog _log;
+    private readonly IOperatorSession _operator;
 
-    public EngineViewModel(ISessionHostEngine engine, IAppLog log)
+    public EngineViewModel(ISessionHostEngine engine, IAppLog log, IOperatorSession operatorSession)
     {
         _engine = engine;
         _log = log;
+        _operator = operatorSession;
+        _operator.ModeChanged += (_, _) => NotifyCommandState();
     }
 
     [ObservableProperty]
@@ -103,18 +106,25 @@ public partial class EngineViewModel : ObservableObject
 
     public bool CanRefresh => !IsBusy;
 
-    public bool CanInstall => !IsBusy
+    public bool CanInstall => _operator.IsOperator
+        && !IsBusy
         && _capabilityKind is EngineCapability.NotInstalled or EngineCapability.Unknown;
 
-    public bool CanUninstall => !IsBusy
+    public bool CanUninstall => _operator.IsOperator
+        && !IsBusy
         && _capabilityKind is EngineCapability.Ready or EngineCapability.Unsupported or EngineCapability.Disabled;
 
-    public bool CanEnable => !IsBusy && _capabilityKind == EngineCapability.Disabled;
+    public bool CanEnable => _operator.IsOperator
+        && !IsBusy
+        && _capabilityKind == EngineCapability.Disabled;
 
-    public bool CanDisable => !IsBusy
+    public bool CanDisable => _operator.IsOperator
+        && !IsBusy
         && _capabilityKind is EngineCapability.Ready or EngineCapability.Unsupported;
 
     public bool ShowMoreActions => CanUninstall;
+
+    public bool NeedsOperator => !_operator.IsOperator;
 
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
 
@@ -189,12 +199,22 @@ public partial class EngineViewModel : ObservableObject
             return false;
         }
 
+        if (progress is not null)
+        {
+            _operator.EnsureOperator();
+        }
+
         IsBusy = true;
         OperationProgress = progress;
         NotifyCommandState();
         try
         {
             await action();
+            if (progress is not null)
+            {
+                _operator.NoteActivity();
+            }
+
             return true;
         }
         catch (Exception exception)
@@ -227,6 +247,13 @@ public partial class EngineViewModel : ObservableObject
 
     private string BuildErrorGuidance(string message)
     {
+        if (!string.IsNullOrWhiteSpace(message)
+            && (message.Contains("being used by another process", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("nadal używany", StringComparison.OrdinalIgnoreCase)))
+        {
+            return message.Trim();
+        }
+
         var next = _primaryAction switch
         {
             EnginePrimaryAction.Install => "Usuń konflikt albo odśwież stan i spróbuj ponownie.",
@@ -261,6 +288,7 @@ public partial class EngineViewModel : ObservableObject
         OnPropertyChanged(nameof(CanPrimaryAction));
         OnPropertyChanged(nameof(ShowPrimaryAction));
         OnPropertyChanged(nameof(ShowMoreActions));
+        OnPropertyChanged(nameof(NeedsOperator));
         RefreshCommand.NotifyCanExecuteChanged();
         InstallCommand.NotifyCanExecuteChanged();
         UninstallCommand.NotifyCanExecuteChanged();

@@ -11,12 +11,18 @@ public partial class SessionsViewModel : ObservableObject
     private readonly ISessionMonitor _monitor;
     private readonly IAppSettingsStore _settings;
     private readonly IAppLog _log;
+    private readonly IOperatorSession _operator;
 
-    public SessionsViewModel(ISessionMonitor monitor, IAppSettingsStore settings, IAppLog log)
+    public SessionsViewModel(
+        ISessionMonitor monitor,
+        IAppSettingsStore settings,
+        IAppLog log,
+        IOperatorSession operatorSession)
     {
         _monitor = monitor;
         _settings = settings;
         _log = log;
+        _operator = operatorSession;
     }
 
     public ObservableCollection<SessionItemViewModel> Sessions { get; } = [];
@@ -59,18 +65,33 @@ public partial class SessionsViewModel : ObservableObject
         }
     }
 
-    public Task DisconnectAsync(int sessionId) => Run(() => _monitor.DisconnectAsync(sessionId, CancellationToken.None));
+    public Task DisconnectAsync(int sessionId)
+        => Run(() =>
+        {
+            _operator.EnsureOperator();
+            return _monitor.DisconnectAsync(sessionId, CancellationToken.None);
+        });
 
-    public Task LogoffAsync(int sessionId) => Run(() => _monitor.LogoffAsync(sessionId, CancellationToken.None));
+    public Task LogoffAsync(int sessionId)
+        => Run(() =>
+        {
+            _operator.EnsureOperator();
+            return _monitor.LogoffAsync(sessionId, CancellationToken.None);
+        });
 
     public Task SendMessageAsync(int sessionId, string title, string text)
-        => Run(() => _monitor.SendMessageAsync(sessionId, title, text, CancellationToken.None));
+        => Run(() =>
+        {
+            _operator.EnsureOperator();
+            return _monitor.SendMessageAsync(sessionId, title, text, CancellationToken.None);
+        });
 
     private async Task Run(Func<Task> action)
     {
         try
         {
             await action();
+            _operator.NoteActivity();
             await RefreshAsync();
         }
         catch (Exception exception)

@@ -70,21 +70,23 @@ The interactive checklist below stays manual. Actions cannot click through the e
 7. Disconnect. The card should move to **Rozłączona** (the session stays signed in).
 8. Log off that session and confirm the card disappears.
 9. On **Połączenie**, export a `.rdp` file and copy the `mstsc` command. Open the file on the client and confirm it asks for a password and does not contain one.
-10. On **Użytkownicy**:
+10. **Operator / Podgląd**: app starts in viewer — session action menu hidden; Silnik/Połączenie/Użytkownicy/Ustawienia mutations blocked. Unlock via nav footer CredUI → Operator; after unlock, session menu and mutations work; **Zablokuj** or ~10 min idle returns to Podgląd.
+11. On **Użytkownicy** (Operator):
     1. **Utwórz nowe konto lokalne**: name `rdptest`, matching passwords. The account appears on the list with **Włączone** (row `StatusHint`) and can sign in with `mstsc`.
     2. Mismatched passwords show "Hasła nie są identyczne" and nothing is created.
-    3. **Dodaj istniejące konto** with a name that does not exist → readable "Nie znaleziono konta" message.
+    3. **Dodaj istniejące konto** with a name that does not exist → readable "Nie znaleziono konta" message (domain-looking names mention DC / `DOMENA\konto`).
     4. **Dodaj istniejące konto** with an account already in the group → "jest już w grupie" message.
     5. Add an existing enabled local account (not an administrator) and confirm it appears with **Włączone** and can sign in via `mstsc`. Where NetAPI does not confirm expiry, the row shows **hasło: Niedostępny** (not an empty password line).
     6. Add a disabled local account: the row shows **Wyłączone** plus the caution line about failed RDP logon.
-    7. **Zmień hasło…** on a local account; sign in from `mstsc` with the new password, then confirm the old one fails.
-    8. **Usuń z grupy RDP…** on a local account: confirm the dialog, the row disappears, and the Windows account still exists (`lusrmgr.msc` / `net user`).
-    9. Confirm the local log at `%LocalAppData%\BetterRDP\logs` contains no password text after steps 1, 2, and 7.
-    10. Domain account in the group (if any) shows **Konto domenowe**, **hasło: Niedostępny**, and has no **Zmień hasło** action.
-    11. If create succeeds but group add fails: both InfoBars show the outcomes; **Ponów dodanie do grupy** retries without recreating the account.
-11. On **Ustawienia**, change the refresh interval and confirm the session list follows it. Do not restart TermService unless you intend to drop live connections. Confirm **Logi lokalne** shows `%LocalAppData%\BetterRDP\logs`, **Otwórz folder logów** works, and a failed action (e.g. bad port apply without rights) appears in the recent-error list and in `host-yyyyMMdd.log`.
-12. On **Silnik**, after a published build with the native DLL: **Zainstaluj** → **Gotowy** or **Build nieobsługiwany**; health lists TermService / ServiceDll / INI / Build; **Integralność** shows SHA-256 (Authenticode if signed); limit shows wyłączony; **Kolizje: Brak**.
-13. **Wyłącz** → status **Wyłączony (bezpieczny WU)**, **Stan Windows: Przywrócony**, limit 1 sesja, pliki zostają; `ServiceDll` = termsrv; TermService działa. **Włącz** przywraca wrapper.
-14. **Odinstaluj** usuwa pliki (w tym `windows-state.json`) i wraca do **Nie zainstalowany** przy stock `termsrv`.
-15. With RDP Wrapper (or another `ServiceDll`) still linked: Silnik shows **Kolizja z innym wrapperem**, Install/Enable disabled or error; after uninstalling the foreign wrapper, **Kolizje: Brak** and Install works. Leftover `Program Files\RDP Wrapper` alone → ostrzeżenie (Degraded), not hard Conflicted.
-16. After publish, tamper `artifacts\host\Engine\BetterRDP.SessionEngine.dll` (or the installed copy while `engine.integrity.json` stays unchanged) — **Zainstaluj/Włącz** must refuse with a SHA-256 mismatch.
+    7. **Zapisz zmiany**: toggle enable / password-never-expires / role on a local account and save; refresh confirms.
+    8. **Zmień hasło…** on a local account; sign in from `mstsc` with the new password, then confirm the old one fails.
+    9. **Usuń z grupy RDP…** on a local account: confirm the dialog, the row disappears, and the Windows account still exists (`lusrmgr.msc` / `net user`).
+    10. Confirm the local log at `%LocalAppData%\BetterRDP\logs` contains no password text after create/password steps.
+    11. Domain account in the group (if any) shows **Konto domenowe**, **hasło: Niedostępny**, no password/role save; InfoBar about AD. Adding `DOMENA\user` with Administrator composer role still grants RDP only (no local admin error).
+    12. If create succeeds but group add fails: both InfoBars show the outcomes; **Ponów dodanie do grupy** retries without recreating the account.
+12. On **Ustawienia** (Operator), change the refresh interval and confirm the session list follows it. Do not restart TermService unless you intend to drop live connections. Confirm **Logi lokalne** shows `%LocalAppData%\BetterRDP\logs`, **Otwórz folder logów** works, and a failed action (e.g. bad port apply without rights) appears in the recent-error list and in `host-yyyyMMdd.log`.
+13. On **Silnik** (Operator), after a published build with the native DLL: **Zainstaluj** → **Gotowy** or **Build nieobsługiwany**; health lists TermService / ServiceDll / INI / Build; **Integralność** shows SHA-256 (Authenticode if signed); limit shows wyłączony; **Kolizje: Brak**.
+14. **Wyłącz** → status **Wyłączony (bezpieczny WU)**, **Stan Windows: Przywrócony**, limit 1 sesja, pliki zostają; `ServiceDll` = termsrv; TermService działa. **Włącz** restores wrapper without `IOException` sharing violation on `BetterRDP.SessionEngine.dll`.
+15. **Odinstaluj** usuwa pliki (w tym `windows-state.json`) i wraca do **Nie zainstalowany** przy stock `termsrv`.
+16. With RDP Wrapper (or another `ServiceDll`) still linked: Silnik shows **Kolizja z innym wrapperem**, Install/Enable disabled or error; after uninstalling the foreign wrapper, **Kolizje: Brak** and Install works. Leftover `Program Files\RDP Wrapper` alone → ostrzeżenie (Degraded), not hard Conflicted.
+17. After publish, tamper `artifacts\host\Engine\BetterRDP.SessionEngine.dll` (or the installed copy while `engine.integrity.json` stays unchanged) — **Zainstaluj/Włącz** must refuse with a SHA-256 mismatch.

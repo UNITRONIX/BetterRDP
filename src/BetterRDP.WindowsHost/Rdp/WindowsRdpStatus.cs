@@ -121,8 +121,11 @@ public sealed class WindowsRdpStatus : IHostRdpStatus
         try
         {
             using var client = new TcpClient();
-            var connect = client.ConnectAsync(IPAddress.Loopback, port);
-            return connect.Wait(TimeSpan.FromMilliseconds(400)) && client.Connected;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
+            // Observe the connect task fully (including cancel) so abandoned Wait()+Dispose
+            // does not surface as TaskScheduler.UnobservedTaskException / SocketError 995.
+            client.ConnectAsync(IPAddress.Loopback, port, timeout.Token).AsTask().GetAwaiter().GetResult();
+            return client.Connected;
         }
         catch
         {

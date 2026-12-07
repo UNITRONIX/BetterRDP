@@ -75,7 +75,20 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
         => Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (domain, leaf) = Split(userName);
+            var trimmed = (userName ?? string.Empty).Trim();
+            if (TryParseUpn(trimmed, out var upn))
+            {
+                if (!PrincipalExistsUpn(upn))
+                {
+                    return RdpAccountLookup.NotFound;
+                }
+
+                return IsGroupMember(RemoteDesktopUsersSid, upn)
+                    ? RdpAccountLookup.Member
+                    : RdpAccountLookup.NotMember;
+            }
+
+            var (domain, leaf) = Split(trimmed);
             if (string.IsNullOrWhiteSpace(leaf))
             {
                 throw new HostOperationException("Podaj nazwę konta.");
@@ -467,6 +480,64 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
         }
     }
 
+    public Task SetLocalAccountStateAsync(
+        string userName,
+        bool enabled,
+        bool passwordNeverExpires,
+        CancellationToken cancellationToken)
+        => Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureCanManage();
+            var (domain, leaf) = Split(userName);
+            if (domain.Length > 0 && !IsMachineName(domain))
+            {
+                throw new HostOperationException(
+                    "Stan konta (włączone / hasło) można zmienić tylko dla konta lokalnego tego komputera.");
+            }
+
+            if (string.IsNullOrWhiteSpace(leaf))
+            {
+                throw new HostOperationException("Podaj nazwę konta.");
+            }
+
+            var flags = ReadLocalFlags(leaf)
+                ?? throw new HostOperationException($"Nie znaleziono konta lokalnego {leaf}.");
+
+            const int ufAccountDisable = 0x0002;
+            const int ufDontExpirePasswd = 0x10000;
+            if (enabled)
+            {
+                flags &= ~ufAccountDisable;
+            }
+            else
+            {
+                flags |= ufAccountDisable;
+            }
+
+            if (passwordNeverExpires)
+            {
+                flags |= ufDontExpirePasswd;
+            }
+            else
+            {
+                flags &= ~ufDontExpirePasswd;
+            }
+
+            var info = new NetApi.UserInfo1008 { Flags = flags };
+            var status = NetApi.NetUserSetInfo(null, leaf, 1008, ref info, out _);
+            if (status != 0)
+            {
+                throw status switch
+                {
+                    AccessDenied => new HostOperationException(
+                        "Brak uprawnień do zmiany konta. Uruchom BetterRDP jako administrator."),
+                    UserNameNotFound => new HostOperationException($"Nie znaleziono konta lokalnego {leaf}."),
+                    _ => new HostOperationException($"Zmiana stanu konta {leaf} nie powiodła się (NetAPI {status}).")
+                };
+            }
+        }, cancellationToken);
+
     private static int? ReadLocalFlags(string account)
     {
         var status = NetApi.NetUserGetInfo(null, account, 1, out var buffer);
@@ -592,7 +663,35 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
         }
 
         var account = userName.Trim();
+        if (TryParseUpn(account, out var upn))
+        {
+            return upn;
+        }
+
         return account.Contains('\\') ? account : $@"{Environment.MachineName}\{account}";
+    }
+
+    private static bool TryParseUpn(string account, out string upn)
+    {
+        upn = account.Trim();
+        return upn.Contains('@', StringComparison.Ordinal) && !upn.Contains('\\');
+    }
+
+    private static bool PrincipalExistsUpn(string upn)
+    {
+        try
+        {
+            _ = new NTAccount(upn).Translate(typeof(SecurityIdentifier));
+            return true;
+        }
+        catch (IdentityNotMappedException)
+        {
+            return false;
+        }
+        catch (SystemException)
+        {
+            return false;
+        }
     }
 
     private static bool IsMachineName(string value)
@@ -699,12 +798,26 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
             ref UserInfo1 buffer,
             out int parameterError);
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        internal struct UserInfo1008
+        {
+            public int Flags;
+        }
+
         [DllImport("Netapi32.dll", CharSet = CharSet.Unicode)]
         internal static extern int NetUserSetInfo(
             string? serverName,
             string userName,
             int level,
             ref UserInfo1003 buffer,
+            out int parameterError);
+
+        [DllImport("Netapi32.dll", CharSet = CharSet.Unicode)]
+        internal static extern int NetUserSetInfo(
+            string? serverName,
+            string userName,
+            int level,
+            ref UserInfo1008 buffer,
             out int parameterError);
 
         [DllImport("Netapi32.dll")]

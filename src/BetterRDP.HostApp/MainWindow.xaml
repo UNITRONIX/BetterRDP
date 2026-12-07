@@ -30,14 +30,50 @@
             IsTitleBarAutoPaddingEnabled="False"
             OpenPaneLength="212"
             PaneDisplayMode="Left"
-            SelectionChanged="Nav_SelectionChanged">
+            SelectionChanged="Nav_SelectionChanged"
+            PointerMoved="Root_PointerMoved"
+            PointerPressed="Root_PointerMoved"
+            KeyDown="Root_KeyDown">
+            <NavigationView.PaneFooter>
+                <StackPanel Margin="12,0,12,12" Spacing="8">
+                    <TextBlock
+                        FontSize="12"
+                        Opacity="0.7"
+                        Text="{x:Bind Operator.ModeHint, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <Button
+                        HorizontalAlignment="Stretch"
+                        Click="OperatorToggle_Click"
+                        Content="{x:Bind Operator.ToggleLabel, Mode=OneWay}"
+                        IsEnabled="{x:Bind Operator.IsNotBusy, Mode=OneWay}"
+                        Style="{ThemeResource AccentButtonStyle}" />
+                    <InfoBar
+                        IsClosable="False"
+                        IsOpen="{x:Bind Operator.HasStatusMessage, Mode=OneWay}"
+                        Message="{x:Bind Operator.StatusMessage, Mode=OneWay}"
+                        Severity="Informational" />
+                </StackPanel>
+            </NavigationView.PaneFooter>
             <NavigationView.MenuItems>
                 <NavigationViewItem Content="Sesje" Icon="Home" Tag="sessions" />
                 <NavigationViewItem Content="Użytkownicy" Icon="People" Tag="users" />
                 <NavigationViewItem Content="Połączenie" Icon="Link" Tag="connection" />
                 <NavigationViewItem Content="Silnik" Icon="Repair" Tag="engine" />
             </NavigationView.MenuItems>
-            <Frame x:Name="ContentFrame" />
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <InfoBar
+                    Margin="16,8,16,0"
+                    IsClosable="False"
+                    IsOpen="{x:Bind Operator.IsViewer, Mode=OneWay}"
+                    Message="Tryb podglądu — Rozłącz/Wyloguj, Silnik, Połączenie, Użytkownicy i Ustawienia są zablokowane. Odblokuj operatora w stopce nawigacji."
+                    Severity="Warning"
+                    Title="{x:Bind Operator.ModeLabel, Mode=OneWay}" />
+                <Frame x:Name="ContentFrame" Grid.Row="1" />
+            </Grid>
         </NavigationView>
 
         <tb:TaskbarIcon

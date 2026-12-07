@@ -9,15 +9,18 @@ public partial class UsersViewModel : ObservableObject
 {
     private readonly IRdpUserDirectory _directory;
     private readonly IAppLog _log;
+    private readonly IOperatorSession _operator;
     private readonly List<RdpUser> _allUsers = [];
 
     private string? _pendingGrantAccount;
     private RdpAccessLevel _pendingGrantAccessLevel = RdpAccessLevel.User;
 
-    public UsersViewModel(IRdpUserDirectory directory, IAppLog log)
+    public UsersViewModel(IRdpUserDirectory directory, IAppLog log, IOperatorSession operatorSession)
     {
         _directory = directory;
         _log = log;
+        _operator = operatorSession;
+        _operator.ModeChanged += (_, _) => NotifySelectionCommands();
     }
 
     public ObservableCollection<RdpUser> Users { get; } = [];
@@ -35,6 +38,12 @@ public partial class UsersViewModel : ObservableObject
 
     [ObservableProperty]
     private AccessLevelOption selectedAccessOption = AccessLevelOption.From(RdpAccessLevel.User);
+
+    [ObservableProperty]
+    private bool draftEnabled = true;
+
+    [ObservableProperty]
+    private bool draftPasswordNeverExpires;
 
     [ObservableProperty]
     private bool canManage = true;
@@ -76,9 +85,14 @@ public partial class UsersViewModel : ObservableObject
 
     public bool NeedsElevation => !CanManage;
 
+    public bool NeedsOperator => CanManage && !_operator.IsOperator;
+
+    /// <summary>Elevated process and Operator mode — required for add/edit/remove.</summary>
+    public bool CanMutateUsers => CanManage && _operator.IsOperator && IsNotBusy;
+
     public bool IsListVisible => !IsEmpty;
 
-    public bool CanEditSelection => CanManage && HasSelection && IsNotBusy;
+    public bool CanEditSelection => CanMutateUsers && HasSelection;
 
     public bool CanChangeSelectedAccessLevel
         => CanEditSelection && SelectedUser is { CanChangeAccessLevel: true };
@@ -87,7 +101,30 @@ public partial class UsersViewModel : ObservableObject
         => CanEditSelection && SelectedUser is { CanManagePassword: true };
 
     public bool HasPendingGrantRetry
-        => CanManage && IsNotBusy && !string.IsNullOrEmpty(_pendingGrantAccount);
+        => CanMutateUsers && !string.IsNullOrEmpty(_pendingGrantAccount);
+
+    public bool IsDomainSelection
+        => SelectedUser is { IsLocal: false };
+
+    public bool CanEditLocalState
+        => CanEditSelection && SelectedUser is { IsLocal: true, IsStatusKnown: true };
+
+    public bool HasPendingChanges
+    {
+        get
+        {
+            if (SelectedUser is null || !SelectedUser.IsLocal || !SelectedUser.IsStatusKnown)
+            {
+                return false;
+            }
+
+            return SelectedAccessOption.Level != SelectedUser.AccessLevel
+                || DraftEnabled != SelectedUser.IsEnabled
+                || DraftPasswordNeverExpires != SelectedUser.PasswordNeverExpires;
+        }
+    }
+
+    public bool CanSaveChanges => CanEditLocalState && HasPendingChanges;
 
     public string PendingGrantRetryLabel
         => string.IsNullOrEmpty(_pendingGrantAccount)
@@ -117,6 +154,7 @@ public partial class UsersViewModel : ObservableObject
     partial void OnCanManageChanged(bool value)
     {
         OnPropertyChanged(nameof(NeedsElevation));
+        OnPropertyChanged(nameof(NeedsOperator));
         NotifySelectionCommands();
     }
 
@@ -130,18 +168,30 @@ public partial class UsersViewModel : ObservableObject
         => OnPropertyChanged(nameof(ComposerRoleDescription));
 
     partial void OnSelectedAccessOptionChanged(AccessLevelOption value)
-        => OnPropertyChanged(nameof(SelectedRoleDescription));
+    {
+        OnPropertyChanged(nameof(SelectedRoleDescription));
+        NotifySelectionCommands();
+    }
+
+    partial void OnDraftEnabledChanged(bool value) => NotifySelectionCommands();
+
+    partial void OnDraftPasswordNeverExpiresChanged(bool value) => NotifySelectionCommands();
 
     partial void OnSelectedUserChanged(RdpUser? value)
     {
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(HasNoSelection));
         OnPropertyChanged(nameof(SelectedRoleDescription));
-        NotifySelectionCommands();
+        OnPropertyChanged(nameof(IsDomainSelection));
+        OnPropertyChanged(nameof(CanEditLocalState));
         if (value is not null)
         {
             SelectedAccessOption = AccessLevelOption.From(value.AccessLevel);
+            DraftEnabled = value.IsEnabled;
+            DraftPasswordNeverExpires = value.PasswordNeverExpires;
         }
+
+        NotifySelectionCommands();
     }
 
     partial void OnSearchTextChanged(string value) => ApplyFilter(preserveSelection: true);
@@ -178,9 +228,9 @@ public partial class UsersViewModel : ObservableObject
         ClearMessages();
         try
         {
-            if (!CanManage)
+            if (!CanManage || !_operator.IsOperator)
             {
-                ShowError("Brak uprawnień administratora do zarządzania kontami.");
+                ShowError("Odblokuj tryb operatora, aby zarządzać kontami.");
                 return false;
             }
 
@@ -195,7 +245,9 @@ public partial class UsersViewModel : ObservableObject
             switch (lookup)
             {
                 case RdpAccountLookup.NotFound:
-                    ShowError($"Nie znaleziono konta {account} na tym komputerze. Utwórz je w trybie „Utwórz nowe konto lokalne”.");
+                    ShowError(account.Contains('\\') || account.Contains('@')
+                        ? $"Nie znaleziono konta {account}. Sprawdź DOMENA\\konto (lub UPN), join domeny i łączność z DC."
+                        : $"Nie znaleziono konta {account} na tym komputerze. Utwórz je w trybie „Utwórz nowe konto lokalne”.");
                     return false;
                 case RdpAccountLookup.Member:
                     ShowError($"{account} jest już w grupie {GroupName}.");
@@ -203,13 +255,18 @@ public partial class UsersViewModel : ObservableObject
             }
 
             await _directory.AddMemberAsync(account, CancellationToken.None);
-            if (ComposerAccessOption.Level == RdpAccessLevel.Administrator)
+            _operator.NoteActivity();
+
+            var isDomainAccount = RdpAccountName.LooksLikeForeignDomain(account);
+            if (!isDomainAccount && ComposerAccessOption.Level == RdpAccessLevel.Administrator)
             {
                 await _directory.SetAccessLevelAsync(account, RdpAccessLevel.Administrator, CancellationToken.None);
             }
 
             ClearPendingGrant();
-            ShowSuccess($"Dodano {account} do grupy {GroupName}.");
+            ShowSuccess(isDomainAccount
+                ? $"Dodano {account} do grupy {GroupName}. Hasło i role domenowe pozostają po stronie AD."
+                : $"Dodano {account} do grupy {GroupName}.");
             await RefreshAsync(account);
             return true;
         }
@@ -230,9 +287,9 @@ public partial class UsersViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            if (!CanManage)
+            if (!CanManage || !_operator.IsOperator)
             {
-                ShowError("Brak uprawnień administratora do zarządzania kontami.");
+                ShowError("Odblokuj tryb operatora, aby zarządzać kontami.");
                 return false;
             }
 
@@ -385,7 +442,10 @@ public partial class UsersViewModel : ObservableObject
         }
     }
 
-    public async Task ApplySelectedAccessLevelAsync()
+    public async Task ApplySelectedAccessLevelAsync() => await SaveChangesAsync();
+
+    /// <summary>Persists local account role + enable + password-never-expires drafts.</summary>
+    public async Task SaveChangesAsync()
     {
         if (SelectedUser is null)
         {
@@ -395,25 +455,44 @@ public partial class UsersViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            if (!SelectedUser.CanChangeAccessLevel)
+            _operator.EnsureOperator();
+            if (!SelectedUser.IsLocal || !SelectedUser.IsStatusKnown)
             {
-                ShowError("Poziom uprawnień można zmienić tylko dla konta lokalnego.");
+                ShowError("Edycja stanu konta dotyczy tylko kont lokalnych.");
                 return;
             }
 
-            if (SelectedAccessOption.Level == SelectedUser.AccessLevel)
+            if (!HasPendingChanges)
             {
-                ShowSuccess("Poziom uprawnień bez zmian.");
+                ShowSuccess("Brak zmian do zapisania.");
                 return;
             }
 
-            await _directory.SetAccessLevelAsync(
-                SelectedUser.AccountName,
-                SelectedAccessOption.Level,
-                CancellationToken.None);
-            ShowSuccess(
-                $"Ustawiono rolę {SelectedAccessOption.Label} dla {SelectedUser.DisplayName}.");
-            await RefreshAsync(SelectedUser.AccountName);
+            var account = SelectedUser.AccountName;
+            var roleChanged = SelectedAccessOption.Level != SelectedUser.AccessLevel;
+            var stateChanged = DraftEnabled != SelectedUser.IsEnabled
+                || DraftPasswordNeverExpires != SelectedUser.PasswordNeverExpires;
+
+            if (stateChanged)
+            {
+                await _directory.SetLocalAccountStateAsync(
+                    account,
+                    DraftEnabled,
+                    DraftPasswordNeverExpires,
+                    CancellationToken.None);
+            }
+
+            if (roleChanged)
+            {
+                await _directory.SetAccessLevelAsync(
+                    account,
+                    SelectedAccessOption.Level,
+                    CancellationToken.None);
+            }
+
+            _operator.NoteActivity();
+            ShowSuccess($"Zapisano zmiany dla {SelectedUser.DisplayName}.");
+            await RefreshAsync(account);
         }
         catch (Exception exception)
         {
@@ -421,6 +500,8 @@ public partial class UsersViewModel : ObservableObject
             if (SelectedUser is not null)
             {
                 SelectedAccessOption = AccessLevelOption.From(SelectedUser.AccessLevel);
+                DraftEnabled = SelectedUser.IsEnabled;
+                DraftPasswordNeverExpires = SelectedUser.PasswordNeverExpires;
             }
         }
         finally
@@ -465,12 +546,19 @@ public partial class UsersViewModel : ObservableObject
 
     private void NotifySelectionCommands()
     {
+        OnPropertyChanged(nameof(CanMutateUsers));
+        OnPropertyChanged(nameof(NeedsOperator));
         OnPropertyChanged(nameof(CanEditSelection));
         OnPropertyChanged(nameof(CanChangeSelectedAccessLevel));
         OnPropertyChanged(nameof(CanManageSelectedPassword));
         OnPropertyChanged(nameof(HasPendingGrantRetry));
         OnPropertyChanged(nameof(PendingGrantRetryLabel));
+        OnPropertyChanged(nameof(IsDomainSelection));
+        OnPropertyChanged(nameof(CanEditLocalState));
+        OnPropertyChanged(nameof(HasPendingChanges));
+        OnPropertyChanged(nameof(CanSaveChanges));
     }
+
 
     private void SetPendingGrant(string account, RdpAccessLevel level)
     {

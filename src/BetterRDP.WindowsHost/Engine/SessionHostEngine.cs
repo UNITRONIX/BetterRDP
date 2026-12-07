@@ -395,9 +395,7 @@ public sealed class SessionHostEngine : ISessionHostEngine
         {
             EngineHardening.EnsureSafeToDeploy(payloadDir);
             DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesDllPath, "enable-refresh");
-            File.Copy(payloadDll, EngineLayout.ProgramFilesDllPath, overwrite: true);
-            File.Copy(payloadIni, EngineLayout.ProgramFilesIniPath, overwrite: true);
-            CopyIntegrityManifest(payloadDir, EngineLayout.ProgramFilesEngineDirectory);
+            RefreshProgramFilesFromPayload(payloadDir, payloadDll, payloadIni);
         }
         else
         {
@@ -523,17 +521,32 @@ public sealed class SessionHostEngine : ISessionHostEngine
         DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesDllPath, "deploy");
         DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesIniPath, "deploy");
 
-        var targetDir = EngineLayout.ProgramFilesEngineDirectory;
-        Directory.CreateDirectory(targetDir);
         cancellationToken.ThrowIfCancellationRequested();
-        File.Copy(payloadDll, EngineLayout.ProgramFilesDllPath, overwrite: true);
-        File.Copy(payloadIni, EngineLayout.ProgramFilesIniPath, overwrite: true);
-        CopyIntegrityManifest(payloadDir, targetDir);
+        RefreshProgramFilesFromPayload(payloadDir, payloadDll, payloadIni);
+        var targetDir = EngineLayout.ProgramFilesEngineDirectory;
         var noticeSrc = Path.Combine(payloadDir, "NOTICE");
         if (File.Exists(noticeSrc))
         {
-            File.Copy(noticeSrc, Path.Combine(targetDir, "NOTICE"), overwrite: true);
+            EngineFileReplace.CopyIfChanged(
+                noticeSrc,
+                Path.Combine(targetDir, "NOTICE"),
+                TermService.StopForFileReplace);
         }
+    }
+
+    private static void RefreshProgramFilesFromPayload(string payloadDir, string payloadDll, string payloadIni)
+    {
+        var targetDir = EngineLayout.ProgramFilesEngineDirectory;
+        Directory.CreateDirectory(targetDir);
+        EngineFileReplace.CopyIfChanged(
+            payloadDll,
+            EngineLayout.ProgramFilesDllPath,
+            TermService.StopForFileReplace);
+        EngineFileReplace.CopyIfChanged(
+            payloadIni,
+            EngineLayout.ProgramFilesIniPath,
+            TermService.StopForFileReplace);
+        CopyIntegrityManifest(payloadDir, targetDir);
     }
 
     private static void CopyIntegrityManifest(string sourceDir, string targetDir)
@@ -545,7 +558,10 @@ public sealed class SessionHostEngine : ISessionHostEngine
         }
 
         Directory.CreateDirectory(targetDir);
-        File.Copy(src, Path.Combine(targetDir, EngineLayout.IntegrityFileName), overwrite: true);
+        EngineFileReplace.CopyIfChanged(
+            src,
+            Path.Combine(targetDir, EngineLayout.IntegrityFileName),
+            TermService.StopForFileReplace);
     }
 
     private static void PointServiceDllAtEngine()

@@ -14,21 +14,29 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IRdpListenerConfig _listener;
     private readonly IThemeApplier _theme;
     private readonly IAppLog _log;
+    private readonly IOperatorSession _operator;
 
     public SettingsViewModel(
         IAppSettingsStore store,
         IStartupRegistration startup,
         IRdpListenerConfig listener,
         IThemeApplier theme,
-        IAppLog log)
+        IAppLog log,
+        IOperatorSession operatorSession)
     {
         _store = store;
         _startup = startup;
         _listener = listener;
         _theme = theme;
         _log = log;
+        _operator = operatorSession;
+        _operator.ModeChanged += (_, _) => OnPropertyChanged(nameof(CanMutateSettings));
         LogDirectory = log.DirectoryPath;
     }
+
+    public bool CanMutateSettings => _operator.IsOperator;
+
+    public bool NeedsOperator => !_operator.IsOperator;
 
     public ObservableCollection<string> RecentErrors { get; } = [];
 
@@ -100,13 +108,24 @@ public partial class SettingsViewModel : ObservableObject
 
     public void UpdateRefresh(int seconds)
     {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
         Save(settings => settings.RefreshIntervalSeconds = seconds);
         RefreshIntervalSeconds = Math.Clamp(seconds, 2, 120);
         Notice = "Zapisano odstęp odświeżania.";
+        _operator.NoteActivity();
     }
 
     public void UpdateStartup(bool enabled)
     {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
         try
         {
             _startup.SetEnabled(enabled, Environment.ProcessPath ?? "");
@@ -114,6 +133,7 @@ public partial class SettingsViewModel : ObservableObject
             LaunchAtStartup = enabled;
             ErrorMessage = null;
             Notice = enabled ? "BetterRDP uruchomi się przy logowaniu." : "Wyłączono autostart.";
+            _operator.NoteActivity();
         }
         catch (Exception exception)
         {
@@ -123,29 +143,47 @@ public partial class SettingsViewModel : ObservableObject
 
     public void UpdateTheme(AppTheme theme)
     {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
         Save(settings => settings.Theme = theme);
         Theme = theme;
         _theme.Apply(theme);
         Notice = "Zmieniono motyw.";
+        _operator.NoteActivity();
     }
 
     public void UpdateTrayNotifications(bool enabled)
     {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
         Save(settings => settings.TrayNotificationsEnabled = enabled);
         TrayNotificationsEnabled = enabled;
         Notice = enabled
             ? "Powiadomienia zasobnika włączone."
             : "Powiadomienia zasobnika wyłączone.";
+        _operator.NoteActivity();
     }
 
     public async Task ApplyPortAsync(int port)
     {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
         try
         {
             await _listener.SetPortAsync(port, CancellationToken.None);
             Port = port;
             ErrorMessage = null;
             Notice = "Zapisano port. Nasłuch zmieni się po restarcie usługi pulpitu zdalnego.";
+            _operator.NoteActivity();
         }
         catch (Exception exception)
         {
@@ -155,17 +193,35 @@ public partial class SettingsViewModel : ObservableObject
 
     public async Task RestartListenerAsync()
     {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
         try
         {
             Notice = "Restart usługi pulpitu zdalnego…";
             await _listener.RestartListenerAsync(CancellationToken.None);
             ErrorMessage = null;
             Notice = "Usługa pulpitu zdalnego została uruchomiona ponownie.";
+            _operator.NoteActivity();
         }
         catch (Exception exception)
         {
             ReportError(exception);
         }
+    }
+
+    private bool EnsureCanMutate()
+    {
+        if (_operator.IsOperator)
+        {
+            return true;
+        }
+
+        ErrorMessage = "Tryb podglądu — odblokuj tryb operatora, aby zmieniać ustawienia.";
+        Notice = null;
+        return false;
     }
 
     public void OpenLogFolder()

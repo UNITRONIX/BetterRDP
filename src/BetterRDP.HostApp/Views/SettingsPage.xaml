@@ -20,8 +20,14 @@
                 IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
                 Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
                 Severity="Success" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.NeedsOperator, Mode=OneWay}"
+                Message="Tryb podglądu — odblokuj operatora, aby zmieniać ustawienia i port RDP."
+                Severity="Warning" />
             <NumberBox
                 x:Name="RefreshBox"
+                IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
                 Header="Odświeżanie sesji (sekundy)"
                 Minimum="2"
                 Maximum="120"
@@ -31,12 +37,14 @@
             <ToggleSwitch
                 x:Name="StartupToggle"
                 Header="Uruchamiaj przy logowaniu tego użytkownika"
+                IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
                 OnContent="Włączony"
                 OffContent="Wyłączony"
                 Toggled="StartupToggle_Toggled" />
             <ToggleSwitch
                 x:Name="TrayNotificationsToggle"
                 Header="Powiadomienia zasobnika (nowa sesja, rozłączenie, błąd silnika)"
+                IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
                 OnContent="Włączone"
                 OffContent="Wyłączone"
                 Toggled="TrayNotificationsToggle_Toggled" />
@@ -44,6 +52,7 @@
                 x:Name="ThemeBox"
                 Header="Motyw"
                 HorizontalAlignment="Stretch"
+                IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
                 SelectionChanged="ThemeBox_SelectionChanged">
                 <ComboBoxItem Content="Systemowy" Tag="Default" />
                 <ComboBoxItem Content="Jasny" Tag="Light" />
@@ -52,6 +61,7 @@
             <NumberBox
                 x:Name="PortBox"
                 Header="Port nasłuchu RDP"
+                IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
                 Minimum="1"
                 Maximum="65535"
                 SpinButtonPlacementMode="Inline" />
@@ -60,8 +70,14 @@
                 Text="Zmiana portu zapisuje się w rejestrze stacji. Obowiązuje dopiero po restarcie usługi pulpitu zdalnego, co rozłączy aktywne sesje."
                 TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Click="ApplyPort_Click" Content="Zastosuj port" />
-                <Button Click="Restart_Click" Content="Restart usługi pulpitu zdalnego" />
+                <Button
+                    Click="ApplyPort_Click"
+                    Content="Zastosuj port"
+                    IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}" />
+                <Button
+                    Click="Restart_Click"
+                    Content="Restart usługi pulpitu zdalnego"
+                    IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}" />
             </StackPanel>
             <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Text="Logi lokalne" Margin="0,12,0,0" />
             <TextBlock
