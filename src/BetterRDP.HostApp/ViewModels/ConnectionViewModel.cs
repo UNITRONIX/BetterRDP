@@ -9,11 +9,13 @@ public partial class ConnectionViewModel : ObservableObject
 {
     private readonly IHostRdpStatus _status;
     private readonly IConnectionProfileExporter _exporter;
+    private readonly IAppLog _log;
 
-    public ConnectionViewModel(IHostRdpStatus status, IConnectionProfileExporter exporter)
+    public ConnectionViewModel(IHostRdpStatus status, IConnectionProfileExporter exporter, IAppLog log)
     {
         _status = status;
         _exporter = exporter;
+        _log = log;
     }
 
     public ObservableCollection<string> Addresses { get; } = [];
@@ -78,7 +80,7 @@ public partial class ConnectionViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
         }
     }
 
@@ -88,6 +90,12 @@ public partial class ConnectionViewModel : ObservableObject
 
     public void SetNotice(string message) => Notice = message;
 
+    public void ReportUiError(string message, Exception? exception = null)
+    {
+        _log.Error(nameof(ConnectionViewModel), message, exception);
+        ErrorMessage = message;
+    }
+
     private ConnectionProfile RequireProfile()
     {
         if (string.IsNullOrWhiteSpace(SelectedAddress))
@@ -96,6 +104,12 @@ public partial class ConnectionViewModel : ObservableObject
         }
 
         return new ConnectionProfile(SelectedAddress, Port);
+    }
+
+    private void ReportError(Exception exception)
+    {
+        _log.Error(nameof(ConnectionViewModel), exception.Message, exception);
+        ErrorMessage = exception.Message;
     }
 
     private void ReplaceAddresses(RdpHostStatus status)

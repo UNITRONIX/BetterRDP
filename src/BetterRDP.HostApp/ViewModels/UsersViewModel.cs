@@ -8,8 +8,13 @@ namespace BetterRDP.HostApp.ViewModels;
 public partial class UsersViewModel : ObservableObject
 {
     private readonly IRdpUserDirectory _directory;
+    private readonly IAppLog _log;
 
-    public UsersViewModel(IRdpUserDirectory directory) => _directory = directory;
+    public UsersViewModel(IRdpUserDirectory directory, IAppLog log)
+    {
+        _directory = directory;
+        _log = log;
+    }
 
     public ObservableCollection<RdpUser> Users { get; } = [];
 
@@ -43,7 +48,7 @@ public partial class UsersViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
         }
     }
 
@@ -56,7 +61,13 @@ public partial class UsersViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
         }
+    }
+
+    private void ReportError(Exception exception)
+    {
+        _log.Error(nameof(UsersViewModel), exception.Message, exception);
+        ErrorMessage = exception.Message;
     }
 }

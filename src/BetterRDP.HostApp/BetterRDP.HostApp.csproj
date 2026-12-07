@@ -7,6 +7,7 @@
     <RootNamespace>BetterRDP.HostApp</RootNamespace>
     <Product>BetterRDP</Product>
     <AssemblyTitle>BetterRDP</AssemblyTitle>
+    <FileDescription>BetterRDP</FileDescription>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

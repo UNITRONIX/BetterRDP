@@ -1,6 +1,7 @@
 using BetterRDP.Core.Services;
 using BetterRDP.Core.Sessions;
 using BetterRDP.WindowsHost.Engine;
+using BetterRDP.WindowsHost.Logging;
 using BetterRDP.WindowsHost.Rdp;
 using BetterRDP.WindowsHost.Settings;
 using BetterRDP.WindowsHost.Users;
@@ -13,8 +14,10 @@ public static class WindowsHostServiceCollectionExtensions
 {
     public static IServiceCollection AddBetterRdpWindowsHost(this IServiceCollection services)
     {
+        services.AddSingleton<IAppLog, FileAppLog>();
         services.AddSingleton<ISessionMonitor, WtsSessionMonitor>();
         services.AddSingleton<IHostRdpStatus, WindowsRdpStatus>();
+        services.AddSingleton<IRdpHostControl, WindowsRdpHostControl>();
         services.AddSingleton<IConnectionProfileExporter, RdpFileExporter>();
         services.AddSingleton<ISessionHostEngine, SessionHostEngine>();
         services.AddSingleton<IRdpUserDirectory, RemoteDesktopUsersDirectory>();

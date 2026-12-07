@@ -32,8 +32,19 @@
                     <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.SessionLimit, Mode=OneWay}" />
                 </StackPanel>
                 <StackPanel Margin="0,8,0,0" Spacing="2">
+                    <TextBlock Opacity="0.7" FontSize="12" Text="Stan Windows" />
+                    <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.WindowsState, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Margin="0,8,0,0" Spacing="2">
                     <TextBlock Opacity="0.7" FontSize="12" Text="termsrv.dll" />
                     <TextBlock Text="{x:Bind ViewModel.TermsrvVersion, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Margin="0,8,0,0" Spacing="2">
+                    <TextBlock Opacity="0.7" FontSize="12" Text="Kolizje (inne wrapery / patche)" />
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="{x:Bind ViewModel.Collision, Mode=OneWay}"
+                        TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Margin="0,8,0,0" Spacing="2">
                     <TextBlock Opacity="0.7" FontSize="12" Text="Health check" />
@@ -48,7 +59,7 @@
         <TextBlock
             MaxWidth="640"
             Opacity="0.7"
-            Text="Przed Windows Update użyj Wyłącz — TermService wraca do stock termsrv.dll, pliki silnika zostają. Po aktualizacji uzupełnij INI jeśli trzeba i użyj Włącz."
+            Text="Przed Windows Update użyj Wyłącz — TermService wraca do stock termsrv.dll, pliki silnika zostają. Po aktualizacji uzupełnij INI jeśli trzeba i użyj Włącz. Przy kolizji (RDP Wrapper / obcy ServiceDll / patch termsrv na dysku) najpierw odinstaluj konflikt — Zainstaluj/Włącz są zablokowane."
             TextWrapping="Wrap" />
         <StackPanel Orientation="Horizontal" Spacing="8">
             <Button

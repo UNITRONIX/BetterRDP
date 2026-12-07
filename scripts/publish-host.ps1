@@ -1,11 +1,35 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root "artifacts\host"
+$exeName = "BetterRDP.exe"
+$shortcutName = "BetterRDP.lnk"
+
 dotnet publish (Join-Path $root "src\BetterRDP.HostApp\BetterRDP.HostApp.csproj") `
     -c Release `
     -r win-x64 `
     --self-contained true `
     -o $out
+
+$exePath = Join-Path $out $exeName
+if (-not (Test-Path $exePath)) {
+    throw "Publish did not produce $exeName in $out (AssemblyName must be BetterRDP)."
+}
+
+# Drop leftover product name from older builds.
+$legacyExe = Join-Path $out "BetterRDP.HostApp.exe"
+if (Test-Path $legacyExe) {
+    Remove-Item $legacyExe -Force
+}
+
+$shell = New-Object -ComObject WScript.Shell
+$shortcutPath = Join-Path $out $shortcutName
+$shortcut = $shell.CreateShortcut($shortcutPath)
+$shortcut.TargetPath = $exePath
+$shortcut.WorkingDirectory = $out
+$shortcut.IconLocation = "$exePath,0"
+$shortcut.Description = "BetterRDP"
+$shortcut.Save()
+[System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell) | Out-Null
 
 $engineOut = Join-Path $out "Engine"
 New-Item -ItemType Directory -Force -Path $engineOut | Out-Null
@@ -24,3 +48,5 @@ if (Test-Path $builtDll) {
 } else {
     Write-Warning "Native BetterRDP.SessionEngine.dll not built. Run native\BetterRDP.SessionEngine\build.ps1 then re-publish. INI/NOTICE were still copied."
 }
+
+Write-Host "Published BetterRDP -> $out ($exeName, $shortcutName)"

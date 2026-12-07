@@ -18,7 +18,7 @@ Output: `bin\x64\Release\BetterRDP.SessionEngine.dll`
 
 ## Host app
 
-The **Silnik** page installs this payload into `%ProgramFiles%\BetterRDP\Engine\`, enables/disables `ServiceDll` (disable restores stock `termsrv.dll` without deleting files — safe before Windows Update), and can uninstall. Status shows capability, session limit, `termsrv` version, and a health check.
+The **Silnik** page installs this payload into `%ProgramFiles%\BetterRDP\Engine\`, enables/disables `ServiceDll` (disable restores stock `termsrv.dll` without deleting files — safe before Windows Update), and can uninstall. Status shows capability, session limit, collision scan vs other RDP wrappers, `termsrv` version, and a health check.
 
 ## License
 

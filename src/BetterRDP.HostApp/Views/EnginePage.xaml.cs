@@ -41,7 +41,7 @@ public sealed partial class EnginePage : Page
         var dialog = new ContentDialog
         {
             Title = "Wyłączyć silnik (przywrócić limit)?",
-            Content = "ServiceDll wraca do oryginalnego termsrv.dll — bezpieczne przed Windows Update. Pliki silnika zostają; potem możesz znowu Włączyć.",
+            Content = "Przywróci zapisany oryginalny ServiceDll (termsrv), zrestartuje TermService i sprawdzi, że usługa działa. Pliki silnika zostają — bezpieczne przed Windows Update.",
             PrimaryButtonText = "Wyłącz",
             CloseButtonText = "Anuluj",
             DefaultButton = ContentDialogButton.Primary,

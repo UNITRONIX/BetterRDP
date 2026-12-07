@@ -5,6 +5,8 @@ public static class EngineLayout
     public const string EngineFolderName = "Engine";
     public const string DllFileName = "BetterRDP.SessionEngine.dll";
     public const string IniFileName = "BetterRDP.SessionEngine.ini";
+    public const string IntegrityFileName = "engine.integrity.json";
+    public const string WindowsStateFileName = "windows-state.json";
 
     public static string ProgramFilesEngineDirectory
         => Path.Combine(
@@ -16,6 +18,8 @@ public static class EngineLayout
 
     public static string ProgramFilesIniPath => Path.Combine(ProgramFilesEngineDirectory, IniFileName);
 
+    public static string ProgramFilesStatePath => Path.Combine(ProgramFilesEngineDirectory, WindowsStateFileName);
+
     public static string PayloadEngineDirectory(string hostAppDirectory)
         => Path.Combine(hostAppDirectory, EngineFolderName);
 
@@ -24,6 +28,12 @@ public static class EngineLayout
 
     public static string PayloadIniPath(string hostAppDirectory)
         => Path.Combine(PayloadEngineDirectory(hostAppDirectory), IniFileName);
+
+    public static string PayloadIntegrityPath(string hostAppDirectory)
+        => Path.Combine(PayloadEngineDirectory(hostAppDirectory), IntegrityFileName);
+
+    public static string ProgramFilesIntegrityPath
+        => Path.Combine(ProgramFilesEngineDirectory, IntegrityFileName);
 
     public static bool IsOurServiceDll(string? serviceDllPath)
     {

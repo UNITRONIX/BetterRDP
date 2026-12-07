@@ -22,13 +22,16 @@ BetterRDP makes **multiple simultaneous Remote Desktop sessions** possible on **
 
 The desktop app in [`src/BetterRDP.HostApp`](src/BetterRDP.HostApp) is installed on the multi-user workstation. Connecting PCs use the built-in Remote Desktop client and do not install BetterRDP.
 
-Architecture and the manual session checklist: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md).
+Admin deployment (install, Pro requirements, troubleshooting): [docs/ADMIN-DEPLOYMENT.md](docs/ADMIN-DEPLOYMENT.md). Architecture and the manual session checklist: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md).
 
 ```powershell
 dotnet test BetterRDP.sln
 dotnet run --project src/BetterRDP.HostApp
 powershell -File scripts/publish-host.ps1
+powershell -File scripts/build-installer.ps1
 ```
+
+`scripts/build-installer.ps1` publishes the host and builds `artifacts/setup/BetterRDP-Setup-<version>.exe` (Inno Setup, UAC, Start Menu / optional desktop shortcut, optional logon autostart, Add/Remove Programs uninstall that restores stock `termsrv` if the engine was linked). Requires [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
 
 The host app manages sessions, users, and connection files. The **Silnik** page installs the concurrent-session engine, safely enables/disables the session limit (stock `termsrv.dll` for Windows Update without deleting files), and shows Ready / Disabled / NotInstalled / Unsupported plus a health check. Native wrapper sources live under `native/BetterRDP.SessionEngine/`.
 

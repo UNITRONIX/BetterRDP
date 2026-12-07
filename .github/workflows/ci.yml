@@ -32,3 +32,16 @@ jobs:
         run: dotnet test BetterRDP.sln -c Release --nologo
       - name: Build the WinUI host app
         run: dotnet build src/BetterRDP.HostApp/BetterRDP.HostApp.csproj -c Release --nologo
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Publish host and build Setup EXE
+        shell: pwsh
+        run: |
+          ./scripts/build-installer.ps1 -SkipNative
+          Get-ChildItem artifacts/setup/BetterRDP-Setup-*.exe | ForEach-Object { $_.FullName; "{0:N0} bytes" -f $_.Length }
+      - name: Upload Setup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterRDP-Setup
+          path: artifacts/setup/BetterRDP-Setup-*.exe
+          if-no-files-found: error

@@ -13,6 +13,9 @@ public interface ISessionHostEngine
     /// <summary>Point TermService at the BetterRDP wrapper (lifts the single-session limit). Files must already be installed.</summary>
     Task EnableAsync(CancellationToken cancellationToken);
 
-    /// <summary>Restore stock termsrv.dll as ServiceDll without deleting engine files — safe before Windows Update.</summary>
+    /// <summary>
+    /// Restore the captured pre-engine Windows TermService ServiceDll (stock termsrv) without deleting engine files.
+    /// Verifies ServiceDll and that TermService is running — safe before Windows Update.
+    /// </summary>
     Task DisableAsync(CancellationToken cancellationToken);
 }

@@ -10,11 +10,13 @@ public partial class SessionsViewModel : ObservableObject
 {
     private readonly ISessionMonitor _monitor;
     private readonly IAppSettingsStore _settings;
+    private readonly IAppLog _log;
 
-    public SessionsViewModel(ISessionMonitor monitor, IAppSettingsStore settings)
+    public SessionsViewModel(ISessionMonitor monitor, IAppSettingsStore settings, IAppLog log)
     {
         _monitor = monitor;
         _settings = settings;
+        _log = log;
     }
 
     public ObservableCollection<SessionItemViewModel> Sessions { get; } = [];
@@ -52,7 +54,7 @@ public partial class SessionsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
             IsEmpty = false;
         }
     }
@@ -73,8 +75,14 @@ public partial class SessionsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
         }
+    }
+
+    private void ReportError(Exception exception)
+    {
+        _log.Error(nameof(SessionsViewModel), exception.Message, exception);
+        ErrorMessage = exception.Message;
     }
 
     private static string SessionWord(int count)

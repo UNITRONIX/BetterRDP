@@ -47,7 +47,7 @@ public sealed partial class ConnectionPage : Page
         catch (Exception exception)
         {
             ViewModel.SetNotice("");
-            ShowError(exception.Message);
+            ViewModel.ReportUiError(exception.Message, exception);
         }
     }
 
@@ -63,19 +63,7 @@ public sealed partial class ConnectionPage : Page
         }
         catch (Exception exception)
         {
-            ShowError(exception.Message);
+            ViewModel.ReportUiError(exception.Message, exception);
         }
-    }
-
-    private void ShowError(string message)
-    {
-        var dialog = new ContentDialog
-        {
-            Title = "Połączenie",
-            Content = message,
-            CloseButtonText = "OK",
-            XamlRoot = XamlRoot
-        };
-        _ = dialog.ShowAsync();
     }
 }
