@@ -30,7 +30,7 @@ dotnet run --project src/BetterRDP.HostApp
 powershell -File scripts/publish-host.ps1
 ```
 
-The v1 app manages sessions, users, and connection files. The concurrent-session engine is not included yet.
+The host app manages sessions, users, and connection files. The **Silnik** page installs the concurrent-session engine, safely enables/disables the session limit (stock `termsrv.dll` for Windows Update without deleting files), and shows Ready / Disabled / NotInstalled / Unsupported plus a health check. Native wrapper sources live under `native/BetterRDP.SessionEngine/`.
 
 Day-to-day work and test commits go on `dev`. `main` stays the default branch and holds stable releases, updated by merging `dev`.
 

@@ -23,10 +23,17 @@ public sealed class LiveHostTests
     }
 
     [Fact]
-    public async Task Engine_stub_is_not_installed()
+    public async Task Engine_status_returns_a_known_capability()
     {
-        var status = await new StubSessionHostEngine().GetStatusAsync(CancellationToken.None);
-        Assert.Equal(EngineCapability.NotInstalled, status.Capability);
-        Assert.Contains("BetterRDP", status.Message);
+        var status = await new SessionHostEngine().GetStatusAsync(CancellationToken.None);
+        Assert.Contains(status.Capability, new[]
+        {
+            EngineCapability.NotInstalled,
+            EngineCapability.Disabled,
+            EngineCapability.Unsupported,
+            EngineCapability.Ready,
+            EngineCapability.Unknown
+        });
+        Assert.False(string.IsNullOrWhiteSpace(status.Message));
     }
 }

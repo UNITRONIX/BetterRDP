@@ -2,8 +2,6 @@
 
 BetterRDP Host is a desktop app installed only on the workstation that should serve more than one person. Connecting computers use the built-in Remote Desktop client (`mstsc` or Windows App). They do not install BetterRDP.
 
-This milestone is the management shell and the Windows session APIs. It does not change the Windows concurrent-session limit.
-
 ## What happens when someone connects
 
 ```mermaid
@@ -31,20 +29,47 @@ sequenceDiagram
 | `TermService` and the RDP stack | Listen, negotiate, and attach the connection to a session. |
 | Session (`SessionId`) | Its own interactive window station (`WinSta0`): logon, desktop, and processes tagged with that SessionId. |
 | Console | The local keyboard and monitor. It is also a session id. |
-| Windows Pro limit | One interactive session at a time. A second logon disconnects the previous one. Windows Server with Remote Desktop Services is the supported multi-session edition. |
+| Windows Pro limit | One interactive session at a time unless the BetterRDP session engine is installed and Ready. Windows Server with Remote Desktop Services is the supported multi-session edition. |
 
-The host app watches and manages those sessions through `wtsapi32`. It also shows whether Remote Desktop is enabled and writes a `.rdp` file the other person can open. Changing the concurrent-session limit is a future `ISessionHostEngine`. The v1 engine reports `NotInstalled`.
+The host app watches and manages those sessions through `wtsapi32`. It also shows whether Remote Desktop is enabled and writes a `.rdp` file the other person can open.
+
+## Session engine (concurrent RDP)
+
+`ISessionHostEngine` reports whether the BetterRDP ServiceDll wrapper is active and whether the Windows single-session limit is lifted:
+
+| Capability | Meaning |
+| --- | --- |
+| `NotInstalled` | No engine files under Program Files; stock `termsrv.dll`. |
+| `Disabled` | Engine files present, but `ServiceDll` is stock `termsrv.dll` — **safe for Windows Update**; single-session limit applies. |
+| `Unsupported` | Our wrapper is linked, but INI has no section for the current `termsrv.dll` FileVersion. |
+| `Ready` | Wrapper linked + matching INI section; session limit lifted. |
+
+Native payload lives under `native/BetterRDP.SessionEngine/`. The wrapper loads original `termsrv.dll` and patches it **in memory** only (disk `termsrv.dll` stays untouched).
+
+**Silnik** actions:
+
+| Action | Effect |
+| --- | --- |
+| Install | Copy payload → Program Files, set `ServiceDll`, restart TermService (limit lifted). |
+| Enable | Point `ServiceDll` at installed wrapper (files must exist); optional refresh from publish payload. |
+| Disable | Restore `ServiceDll` to stock `termsrv.dll`, restart — **keep files**. Use before Windows Update. |
+| Uninstall | Restore stock `ServiceDll` if needed, restart, delete engine files. |
+
+Status includes health check (TermService, ServiceDll, DLL/INI, build) and whether the session limit is lifted.
+
+Build the native DLL with `native/BetterRDP.SessionEngine/build.ps1` (VS C++ x64 tools). `scripts/publish-host.ps1` copies `Engine\` next to `BetterRDP.exe`.
 
 ## Projects
 
 ```
-src/BetterRDP.Core/          models and service interfaces
-src/BetterRDP.WindowsHost/   WTS, TermService, firewall, users, settings
+src/BetterRDP.Core/          models, service interfaces, INI catalog
+src/BetterRDP.WindowsHost/   WTS, TermService, firewall, users, settings, engine status
 src/BetterRDP.HostApp/       WinUI 3 shell
-tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists
+native/BetterRDP.SessionEngine/  ServiceDll wrapper + INI
+tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists, INI catalog
 ```
 
-`BetterRDP.Core` does not call Windows APIs, so the session board and `.rdp` export are unit-tested with a fake `ISessionMonitor`.
+`BetterRDP.Core` does not call Windows APIs, so the session board, `.rdp` export, and INI catalog are unit-tested without a fake host.
 
 ## Services
 
@@ -53,7 +78,7 @@ tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists
 - `IConnectionProfileExporter` — `.rdp` text with `prompt for credentials:i:1`. Passwords are never written.
 - `IRdpUserDirectory` — members of the well-known group `S-1-5-32-555` (Remote Desktop Users, localized name).
 - `IRdpListenerConfig` — read/write `RDP-Tcp\PortNumber`, restart `TermService` and the services that depend on it.
-- `ISessionHostEngine` — stub. No `termsrv` modification.
+- `ISessionHostEngine` — status/health; `InstallAsync` / `UninstallAsync` / `EnableAsync` / `DisableAsync`.
 
 The app manifest requests administrator rights because disconnect, logoff, the listener port, and the local group require them. Session enumeration itself is a query.
 
@@ -66,7 +91,7 @@ WinUI 3, Mica, a left `NavigationView`, and session cards:
 | Sesje | User, id, state, console vs RDP, client address. Disconnect, logoff, message. |
 | Użytkownicy | Remote Desktop Users, plus add account. |
 | Połączenie | Host status, export `.rdp`, copy `mstsc /v:`. |
-| Silnik | Engine status placeholder. |
+| Silnik | Capability, session limit, `termsrv` version, health. Enable / Disable / Install / Uninstall / Refresh. |
 | Ustawienia | Refresh interval, per-user startup, theme, listener port. |
 
 Listener, idle, and empty disconnected sessions are hidden. They are not people. A disconnected session that still has a user stays on the board so it can be logged off.
@@ -77,7 +102,7 @@ The shipping build is a self-contained unpackaged `win-x64` executable (`scripts
 
 ## Out of scope
 
-- Lifting the Pro concurrent-session limit.
+- Auto-generating INI offsets after every Windows Update.
 - A web portal or a client install on connecting PCs.
 - RemoteApp, RD Gateway, HTML5 RDP.
 - BetterDesk.

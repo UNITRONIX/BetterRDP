@@ -16,7 +16,7 @@ public static class WindowsHostServiceCollectionExtensions
         services.AddSingleton<ISessionMonitor, WtsSessionMonitor>();
         services.AddSingleton<IHostRdpStatus, WindowsRdpStatus>();
         services.AddSingleton<IConnectionProfileExporter, RdpFileExporter>();
-        services.AddSingleton<ISessionHostEngine, StubSessionHostEngine>();
+        services.AddSingleton<ISessionHostEngine, SessionHostEngine>();
         services.AddSingleton<IRdpUserDirectory, RemoteDesktopUsersDirectory>();
         services.AddSingleton<IAppSettingsStore, JsonAppSettingsStore>();
         services.AddSingleton<IStartupRegistration, RegistryStartupRegistration>();

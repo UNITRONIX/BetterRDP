@@ -45,6 +45,13 @@ project.fragment.lock.json
 *.opensdf
 *.sdf
 *.cachefile
+*.obj
+*.exp
+*.lib
+/SessionEngine.obj
+/SessionEngine.exp
+/SessionEngine.lib
+/SessionEngine.dll
 
 # MSBuild / WinUI packaging leftovers
 *_wpftmp.csproj
