@@ -26,6 +26,9 @@ public sealed partial class ConnectionPage : Page
     private async void Enable_Click(object sender, RoutedEventArgs e)
         => await ViewModel.EnableRemoteDesktopAsync();
 
+    private async void StartTermService_Click(object sender, RoutedEventArgs e)
+        => await ViewModel.StartTermServiceAsync();
+
     private async void Disable_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new ContentDialog

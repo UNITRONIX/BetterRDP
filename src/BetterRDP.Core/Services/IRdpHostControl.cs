@@ -12,6 +12,9 @@ public interface IRdpHostControl
 
     Task SetNlaRequiredAsync(bool required, CancellationToken cancellationToken);
 
+    /// <summary>Starts TermService when it is stopped. Does not restart a running service.</summary>
+    Task StartTermServiceAsync(CancellationToken cancellationToken);
+
     /// <summary>
     /// Ensures an inbound TCP allow rule for the current listener port exists and is enabled.
     /// Re-enables a disabled BetterRDP rule and updates its local port when needed.

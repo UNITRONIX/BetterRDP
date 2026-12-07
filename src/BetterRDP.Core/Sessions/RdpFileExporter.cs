@@ -35,11 +35,17 @@ public sealed class RdpFileExporter : IConnectionProfileExporter
             throw new ArgumentException("Host jest wymagany.", nameof(profile));
         }
 
+        var host = profile.Host.Trim();
+        if (host.Contains('\r', StringComparison.Ordinal) || host.Contains('\n', StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Host nie może zawierać znaków CR/LF.", nameof(profile));
+        }
+
         if (profile.Port is < 1 or > 65535)
         {
             throw new ArgumentOutOfRangeException(nameof(profile), "Port musi być w zakresie 1-65535.");
         }
 
-        return profile.Host.Trim();
+        return host;
     }
 }

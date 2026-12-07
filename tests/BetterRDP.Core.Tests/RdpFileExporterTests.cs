@@ -28,4 +28,19 @@ public sealed class RdpFileExporterTests
     [Fact]
     public void BuildRdpFile_rejects_empty_host()
         => Assert.Throws<ArgumentException>(() => _exporter.BuildRdpFile(new ConnectionProfile("  ", 3389)));
+
+    [Fact]
+    public void BuildRdpFile_rejects_host_with_cr_or_lf()
+    {
+        Assert.Throws<ArgumentException>(() => _exporter.BuildRdpFile(new ConnectionProfile("host\rname", 3389)));
+        Assert.Throws<ArgumentException>(() => _exporter.BuildRdpFile(new ConnectionProfile("host\nname", 3389)));
+    }
+
+    [Fact]
+    public void BuildRdpFile_accepts_normal_host()
+    {
+        var file = _exporter.BuildRdpFile(new ConnectionProfile("office-pc", 3389));
+        Assert.Contains("full address:s:office-pc", file);
+    }
 }
+

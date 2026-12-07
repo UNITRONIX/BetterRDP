@@ -11,6 +11,14 @@ public sealed class EngineIntegrityManifest
 {
     public const string FileName = "engine.integrity.json";
     public const int CurrentSchemaVersion = 1;
+    public const string DllFileName = "BetterRDP.SessionEngine.dll";
+    public const string IniFileName = "BetterRDP.SessionEngine.ini";
+
+    public static readonly IReadOnlyList<string> RequiredRelativeNames =
+    [
+        DllFileName,
+        IniFileName
+    ];
 
     [JsonPropertyName("schemaVersion")]
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
@@ -116,16 +124,27 @@ public sealed class EngineIntegrityManifest
             return new EngineIntegrityVerdict(EngineIntegrityState.Invalid, "Manifest integralności jest pusty.");
         }
 
-        foreach (var (relativeName, entry) in Files)
+        var shapeError = ValidateRequiredFileSet();
+        if (shapeError is not null)
         {
-            if (string.IsNullOrWhiteSpace(entry.Sha256))
+            return shapeError;
+        }
+
+        var rootFull = Path.GetFullPath(directory);
+        foreach (var relativeName in RequiredRelativeNames)
+        {
+            if (!Files.TryGetValue(relativeName, out var entry) || string.IsNullOrWhiteSpace(entry.Sha256))
             {
                 return new EngineIntegrityVerdict(
                     EngineIntegrityState.Invalid,
                     $"Manifest bez SHA-256 dla {relativeName}.");
             }
 
-            var fullPath = Path.Combine(directory, relativeName);
+            if (!TryResolveEngineFile(rootFull, relativeName, out var fullPath, out var pathError))
+            {
+                return new EngineIntegrityVerdict(EngineIntegrityState.Invalid, pathError);
+            }
+
             if (!File.Exists(fullPath))
             {
                 return new EngineIntegrityVerdict(
@@ -154,6 +173,78 @@ public sealed class EngineIntegrityManifest
         }
 
         return new EngineIntegrityVerdict(EngineIntegrityState.Trusted, "Integralność plików: OK (SHA-256).");
+    }
+
+    private EngineIntegrityVerdict? ValidateRequiredFileSet()
+    {
+        if (Files.Count != RequiredRelativeNames.Count)
+        {
+            return new EngineIntegrityVerdict(
+                EngineIntegrityState.Invalid,
+                $"Manifest musi zawierać dokładnie {RequiredRelativeNames.Count} wpisy: "
+                + string.Join(", ", RequiredRelativeNames) + ".");
+        }
+
+        foreach (var required in RequiredRelativeNames)
+        {
+            if (!Files.ContainsKey(required))
+            {
+                return new EngineIntegrityVerdict(
+                    EngineIntegrityState.Invalid,
+                    $"Manifest bez wymaganego wpisu {required}.");
+            }
+        }
+
+        foreach (var name in Files.Keys)
+        {
+            if (!RequiredRelativeNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                return new EngineIntegrityVerdict(
+                    EngineIntegrityState.Invalid,
+                    $"Manifest zawiera niedozwolony wpis {name}.");
+            }
+
+            if (name.IndexOfAny(['/', '\\', ':']) >= 0
+                || name.Contains("..", StringComparison.Ordinal)
+                || !string.Equals(Path.GetFileName(name), name, StringComparison.OrdinalIgnoreCase))
+            {
+                return new EngineIntegrityVerdict(
+                    EngineIntegrityState.Invalid,
+                    $"Niedozwolona ścieżka w manifeście: {name}.");
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryResolveEngineFile(
+        string engineDirectoryFull,
+        string relativeName,
+        out string fullPath,
+        out string error)
+    {
+        fullPath = string.Empty;
+        error = string.Empty;
+        try
+        {
+            var combined = Path.GetFullPath(Path.Combine(engineDirectoryFull, relativeName));
+            var rootWithSep = engineDirectoryFull.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (!combined.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(combined, engineDirectoryFull, StringComparison.OrdinalIgnoreCase))
+            {
+                error = $"Plik {relativeName} wypada poza katalogiem silnika.";
+                return false;
+            }
+
+            fullPath = combined;
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            error = $"Niepoprawna ścieżka pliku silnika {relativeName}: {exception.Message}";
+            return false;
+        }
     }
 
     public string ToJson()

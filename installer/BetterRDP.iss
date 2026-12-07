@@ -66,6 +66,7 @@ Name: "autostart"; Description: "Uruchom BetterRDP przy logowaniu użytkownika";
 
 [Files]
 Source: "{#HostPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.lnk"
+; Optional manual recovery helper (uninstall restore runs in [Code], not via this script).
 Source: "restore-termservice.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -82,24 +83,96 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent shellexec
 
-[UninstallRun]
-; Runs before files are deleted. Restores stock termsrv ServiceDll if the engine was enabled.
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-    Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\restore-termservice.ps1"""; \
-    RunOnceId: "RestoreTermService"; Flags: runhidden waituntilterminated
-
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\Engine"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+const
+  TermServiceParametersKey = 'SYSTEM\CurrentControlSet\Services\TermService\Parameters';
+  DefaultServiceDll = '%SystemRoot%\System32\termsrv.dll';
+  OurEngineDllLeaf = 'BetterRDP.SessionEngine.dll';
+
 var
   KillResultCode: Integer;
+
+function IsOurServiceDll(const Path: String): Boolean;
+var
+  Leaf: String;
+begin
+  Leaf := ExtractFileName(Trim(Path));
+  Result := SameText(Leaf, OurEngineDllLeaf);
+end;
+
+function JsonExtractString(const Json, PropName: String): String;
+var
+  Needle, Slice: String;
+  StartPos, EndPos, ColonPos, QuoteStart, QuoteEnd: Integer;
+begin
+  Result := '';
+  Needle := '"' + PropName + '"';
+  StartPos := Pos(Needle, Json);
+  if StartPos = 0 then
+    Exit;
+  Slice := Copy(Json, StartPos + Length(Needle), Length(Json));
+  ColonPos := Pos(':', Slice);
+  if ColonPos = 0 then
+    Exit;
+  Slice := Copy(Slice, ColonPos + 1, Length(Slice));
+  QuoteStart := Pos('"', Slice);
+  if QuoteStart = 0 then
+    Exit;
+  Slice := Copy(Slice, QuoteStart + 1, Length(Slice));
+  QuoteEnd := Pos('"', Slice);
+  if QuoteEnd = 0 then
+    Exit;
+  Result := Copy(Slice, 1, QuoteEnd - 1);
+end;
+
+procedure RestoreTermServiceFromUninstall;
+var
+  CurrentDll, RestorePath, StatePath, StateJson, Kind: String;
+  ResultCode: Integer;
+begin
+  if not RegQueryStringValue(HKLM, TermServiceParametersKey, 'ServiceDll', CurrentDll) then
+    Exit;
+
+  if not IsOurServiceDll(CurrentDll) then
+    Exit;
+
+  RestorePath := DefaultServiceDll;
+  Kind := 'ExpandString';
+  StatePath := ExpandConstant('{app}\Engine\windows-state.json');
+  if FileExists(StatePath) then
+  begin
+    if LoadStringFromFile(StatePath, StateJson) then
+    begin
+      if JsonExtractString(StateJson, 'ServiceDll') <> '' then
+        RestorePath := JsonExtractString(StateJson, 'ServiceDll');
+      if JsonExtractString(StateJson, 'ServiceDllKind') <> '' then
+        Kind := JsonExtractString(StateJson, 'ServiceDllKind');
+    end;
+  end;
+
+  if SameText(Kind, 'String') then
+    RegWriteStringValue(HKLM, TermServiceParametersKey, 'ServiceDll', RestorePath)
+  else
+    RegWriteExpandStringValue(HKLM, TermServiceParametersKey, 'ServiceDll', RestorePath);
+
+  { Restart TermService so the stock ServiceDll is loaded before files are removed. }
+  Exec('net.exe', 'stop TermService /y', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('net.exe', 'start TermService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if ResultCode <> 0 then
+    Log('Warning: TermService start returned exit code ' + IntToStr(ResultCode))
+  else
+    Log('TermService restore completed (start exit 0).');
+end;
 
 function InitializeUninstall(): Boolean;
 begin
   { Stop the elevated host before removing files / restoring TermService. }
   Exec('taskkill.exe', '/IM BetterRDP.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+  RestoreTermServiceFromUninstall;
   Result := True;
 end;
 

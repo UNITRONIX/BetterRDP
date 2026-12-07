@@ -1,9 +1,6 @@
-using BetterRDP.Core.Models;
 using BetterRDP.HostApp.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Windows.System;
 
 namespace BetterRDP.HostApp.Views;
 
@@ -22,53 +19,139 @@ public sealed partial class UsersPage : Page
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await ViewModel.RefreshAsync();
 
-    private async void Add_Click(object sender, RoutedEventArgs e) => await AddAsync();
-
-    private async void Create_Click(object sender, RoutedEventArgs e) => await CreateAsync();
-
-    private async void UserBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    private async void AddUser_Click(object sender, RoutedEventArgs e)
     {
-        if (e.Key != VirtualKey.Enter)
+        if (!ViewModel.CanManage || ViewModel.IsBusy)
         {
             return;
         }
 
-        e.Handled = true;
-        if (ViewModel.IsCreateMode)
+        ViewModel.PrepareComposer();
+
+        var userBox = new TextBox
         {
-            await CreateAsync();
+            Header = "Nazwa konta",
+            PlaceholderText = "np. anna lub DOMENA\\konto"
+        };
+        var passwordBox = new PasswordBox
+        {
+            Header = "Hasło",
+            PasswordRevealMode = PasswordRevealMode.Hidden,
+            PlaceholderText = "Hasło nowego konta"
+        };
+        var confirmBox = new PasswordBox
+        {
+            Header = "Powtórz hasło",
+            PasswordRevealMode = PasswordRevealMode.Hidden,
+            PlaceholderText = "Powtórz hasło"
+        };
+        var roleBox = new ComboBox
+        {
+            Header = "Poziom uprawnień",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = ViewModel.AccessLevels,
+            DisplayMemberPath = nameof(AccessLevelOption.Label),
+            SelectedItem = ViewModel.ComposerAccessOption
+        };
+        var roleDescription = new TextBlock
+        {
+            Opacity = 0.7,
+            TextWrapping = TextWrapping.Wrap,
+            Text = ViewModel.ComposerAccessOption.Description
+        };
+        roleBox.SelectionChanged += (_, _) =>
+        {
+            if (roleBox.SelectedItem is AccessLevelOption option)
+            {
+                ViewModel.ComposerAccessOption = option;
+                roleDescription.Text = option.Description;
+            }
+        };
+
+        var modeButtons = new RadioButtons { MaxColumns = 2 };
+        modeButtons.Items.Add("Dodaj istniejące konto");
+        modeButtons.Items.Add("Utwórz nowe konto lokalne");
+        modeButtons.SelectedIndex = 0;
+
+        var createFields = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
+        createFields.Children.Add(passwordBox);
+        createFields.Children.Add(confirmBox);
+
+        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
+        panel.Children.Add(modeButtons);
+        panel.Children.Add(userBox);
+        panel.Children.Add(createFields);
+        panel.Children.Add(roleBox);
+        panel.Children.Add(roleDescription);
+
+        var dialog = new ContentDialog
+        {
+            Title = "Dodaj użytkownika",
+            Content = panel,
+            PrimaryButtonText = "Dodaj",
+            CloseButtonText = "Anuluj",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        void SyncModeUi()
+        {
+            ViewModel.AddModeIndex = modeButtons.SelectedIndex;
+            var createMode = modeButtons.SelectedIndex == 1;
+            createFields.Visibility = createMode ? Visibility.Visible : Visibility.Collapsed;
+            userBox.PlaceholderText = createMode ? "np. anna" : "np. anna lub DOMENA\\konto";
+            dialog.PrimaryButtonText = createMode ? "Utwórz użytkownika" : "Dodaj";
         }
-        else
+
+        modeButtons.SelectionChanged += (_, _) => SyncModeUi();
+        SyncModeUi();
+
+        dialog.PrimaryButtonClick += async (_, args) =>
         {
-            await AddAsync();
+            var deferral = args.GetDeferral();
+            try
+            {
+                dialog.IsPrimaryButtonEnabled = false;
+                if (roleBox.SelectedItem is AccessLevelOption selectedRole)
+                {
+                    ViewModel.ComposerAccessOption = selectedRole;
+                }
+
+                var saved = modeButtons.SelectedIndex == 1
+                    ? await ViewModel.CreateLocalUserAsync(userBox.Text, passwordBox.Password, confirmBox.Password)
+                    : await ViewModel.AddExistingAsync(userBox.Text);
+
+                if (!saved)
+                {
+                    args.Cancel = true;
+                }
+                else
+                {
+                    ClearSecrets(passwordBox, confirmBox);
+                }
+            }
+            finally
+            {
+                dialog.IsPrimaryButtonEnabled = true;
+                deferral.Complete();
+            }
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            ClearSecrets(passwordBox, confirmBox);
         }
     }
 
-    private async Task AddAsync()
-    {
-        await ViewModel.AddExistingAsync(UserBox.Text);
-        if (!ViewModel.HasError)
-        {
-            UserBox.Text = string.Empty;
-        }
-    }
+    private async void SaveRole_Click(object sender, RoutedEventArgs e)
+        => await ViewModel.ApplySelectedAccessLevelAsync();
 
-    private async Task CreateAsync()
-    {
-        var password = NewUserPasswordBox.Password;
-        var confirmation = NewUserConfirmBox.Password;
-        await ViewModel.CreateLocalUserAsync(UserBox.Text, password, confirmation);
-        if (!ViewModel.HasError)
-        {
-            UserBox.Text = string.Empty;
-            NewUserPasswordBox.Password = string.Empty;
-            NewUserConfirmBox.Password = string.Empty;
-        }
-    }
+    private async void RetryGrant_Click(object sender, RoutedEventArgs e)
+        => await ViewModel.RetryGrantRdpAsync();
 
     private async void Remove_Click(object sender, RoutedEventArgs e)
     {
-        if (ResolveUser(sender) is not { } user)
+        if (ViewModel.SelectedUser is not { } user)
         {
             return;
         }
@@ -84,7 +167,7 @@ public sealed partial class UsersPage : Page
 
     private async void SetPassword_Click(object sender, RoutedEventArgs e)
     {
-        if (ResolveUser(sender) is not { CanManagePassword: true } user)
+        if (ViewModel.SelectedUser is not { CanManagePassword: true } user)
         {
             return;
         }
@@ -118,14 +201,12 @@ public sealed partial class UsersPage : Page
 
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
         {
-            passwordBox.Password = string.Empty;
-            confirmationBox.Password = string.Empty;
+            ClearSecrets(passwordBox, confirmationBox);
             return;
         }
 
         await ViewModel.SetPasswordAsync(user, passwordBox.Password, confirmationBox.Password);
-        passwordBox.Password = string.Empty;
-        confirmationBox.Password = string.Empty;
+        ClearSecrets(passwordBox, confirmationBox);
     }
 
     private async Task<bool> ConfirmAsync(string title, string message)
@@ -143,14 +224,11 @@ public sealed partial class UsersPage : Page
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
-    /// <summary>
-    /// Menu flyout items live in their own popup root, so the row is read from Tag first
-    /// and DataContext is used as a fallback.
-    /// </summary>
-    private static RdpUser? ResolveUser(object sender) => sender switch
+    private static void ClearSecrets(params PasswordBox[] boxes)
     {
-        FrameworkElement { Tag: RdpUser fromTag } => fromTag,
-        FrameworkElement { DataContext: RdpUser fromContext } => fromContext,
-        _ => null
-    };
+        foreach (var box in boxes)
+        {
+            box.Password = string.Empty;
+        }
+    }
 }

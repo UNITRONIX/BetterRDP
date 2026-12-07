@@ -1,7 +1,9 @@
+using BetterRDP.Core;
 using BetterRDP.Core.Models;
 using BetterRDP.Core.Sessions;
 using BetterRDP.WindowsHost.Engine;
 using BetterRDP.WindowsHost.Rdp;
+using BetterRDP.WindowsHost.Users;
 using BetterRDP.WindowsHost.Wts;
 
 namespace BetterRDP.WindowsHost.Tests;
@@ -86,5 +88,43 @@ public sealed class LiveHostTests
         var version = TermServiceDllConfig.ReadTermsrvFileVersion();
         Assert.False(string.IsNullOrWhiteSpace(version));
         Assert.Contains('.', version);
+    }
+
+    [Fact]
+    public async Task User_directory_reads_the_rdp_group_with_local_status()
+    {
+        var directory = new RemoteDesktopUsersDirectory();
+        var group = await directory.GetGroupNameAsync(CancellationToken.None);
+        Assert.False(string.IsNullOrWhiteSpace(group));
+
+        var members = await directory.GetMembersAsync(CancellationToken.None);
+        foreach (var member in members)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(member.AccountName));
+            Assert.False(string.IsNullOrWhiteSpace(member.StatusHint));
+            Assert.Equal(member.HasWarnings, member.WarningText.Length > 0);
+        }
+    }
+
+    [Fact]
+    public async Task User_directory_lookup_rejects_a_missing_account()
+    {
+        var directory = new RemoteDesktopUsersDirectory();
+        var lookup = await directory.LookupAccountAsync(
+            $"better-rdp-missing-{Guid.NewGuid():N}",
+            CancellationToken.None);
+
+        Assert.Equal(RdpAccountLookup.NotFound, lookup);
+    }
+
+    [Fact]
+    public async Task Setting_a_password_on_a_domain_account_is_rejected_without_echoing_it()
+    {
+        var directory = new RemoteDesktopUsersDirectory();
+        var failure = await Assert.ThrowsAsync<HostOperationException>(
+            () => directory.SetLocalPasswordAsync(@"CONTOSO\anna", "topsecret1!", CancellationToken.None));
+
+        Assert.Contains("konta lokalnego", failure.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("topsecret1!", failure.Message, StringComparison.Ordinal);
     }
 }

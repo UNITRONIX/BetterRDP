@@ -30,6 +30,13 @@ public sealed class WindowsRdpHostControl : IRdpHostControl
                 required ? 1 : 0);
         }, cancellationToken);
 
+    public Task StartTermServiceAsync(CancellationToken cancellationToken)
+        => Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TermService.EnsureRunning();
+        }, cancellationToken);
+
     public Task EnsureFirewallAllowsPortAsync(CancellationToken cancellationToken)
         => Task.Run(() =>
         {
