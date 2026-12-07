@@ -2,6 +2,7 @@
     x:Class="BetterRDP.HostApp.Views.UsersPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:BetterRDP.Core.Models"
     Background="Transparent">
     <Grid Padding="28,8,28,24" RowSpacing="16">
         <Grid.RowDefinitions>
@@ -9,44 +10,151 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Użytkownicy" />
-            <TextBlock Margin="0,4,0,0" Opacity="0.7" Text="{x:Bind ViewModel.GroupName, Mode=OneWay}" />
-        </StackPanel>
-        <InfoBar
-            Grid.Row="1"
-            IsClosable="False"
-            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
-            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-            Severity="Error" />
-        <Grid Grid.Row="2" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBox
-                x:Name="UserBox"
-                Header="Konto lokalne lub DOMENA\konto"
-                PlaceholderText="np. anna"
-                KeyDown="UserBox_KeyDown" />
-            <Button Grid.Column="1" VerticalAlignment="Bottom" Click="Add_Click" Content="Dodaj" />
-            <Button Grid.Column="2" VerticalAlignment="Bottom" Click="Refresh_Click" Content="Odśwież" />
+        <Grid>
+            <StackPanel>
+                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Użytkownicy" />
+                <TextBlock Margin="0,4,0,0" Opacity="0.7" Text="{x:Bind ViewModel.GroupName, Mode=OneWay}" />
+            </StackPanel>
+            <Button
+                Padding="12,6"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Click="Refresh_Click"
+                IsEnabled="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource NotConverter}}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                    <TextBlock Text="Odśwież" />
+                </StackPanel>
+            </Button>
         </Grid>
+        <StackPanel Grid.Row="1" Spacing="8">
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasSuccess, Mode=OneWay}"
+                Message="{x:Bind ViewModel.SuccessMessage, Mode=OneWay}"
+                Severity="Success" />
+        </StackPanel>
+        <StackPanel Grid.Row="2" Spacing="12">
+            <RadioButtons
+                MaxColumns="2"
+                SelectedIndex="{x:Bind ViewModel.AddModeIndex, Mode=TwoWay}">
+                <x:String>Dodaj istniejące konto</x:String>
+                <x:String>Utwórz nowe konto lokalne</x:String>
+            </RadioButtons>
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox
+                    x:Name="UserBox"
+                    Header="Konto lokalne lub DOMENA\konto"
+                    PlaceholderText="np. anna"
+                    KeyDown="UserBox_KeyDown" />
+                <Button
+                    Grid.Column="1"
+                    MinWidth="120"
+                    VerticalAlignment="Bottom"
+                    Click="Add_Click"
+                    Content="Dodaj"
+                    IsEnabled="{x:Bind ViewModel.IsExistingMode, Mode=OneWay}"
+                    Style="{ThemeResource AccentButtonStyle}" />
+            </Grid>
+            <StackPanel
+                Spacing="8"
+                Visibility="{x:Bind ViewModel.IsCreateMode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                <PasswordBox
+                    x:Name="NewUserPasswordBox"
+                    Header="Hasło"
+                    PasswordRevealMode="Hidden"
+                    PlaceholderText="Hasło nowego konta" />
+                <PasswordBox
+                    x:Name="NewUserConfirmBox"
+                    Header="Powtórz hasło"
+                    PasswordRevealMode="Hidden"
+                    PlaceholderText="Powtórz hasło" />
+                <Button
+                    MinWidth="160"
+                    HorizontalAlignment="Left"
+                    Click="Create_Click"
+                    Content="Utwórz i dodaj do grupy"
+                    Style="{ThemeResource AccentButtonStyle}" />
+            </StackPanel>
+        </StackPanel>
         <TextBlock
-            Grid.Row="3"
+            Grid.Row="4"
             Opacity="0.7"
             Text="Nikt poza administratorami nie jest w grupie uprawnionej do Pulpitu zdalnego."
             Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
         <ListView
-            Grid.Row="4"
+            Grid.Row="5"
             ItemsSource="{x:Bind ViewModel.Users, Mode=OneWay}"
             SelectionMode="None">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                </Style>
+            </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock FontSize="16" Text="{Binding AccountName}" />
+                <DataTemplate x:DataType="models:RdpUser">
+                    <Grid Padding="0,8" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock FontSize="16" Text="{x:Bind AccountName}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                FontSize="12"
+                                Opacity="0.7"
+                                Text="{x:Bind StatusHint}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                Text="{x:Bind WarningText}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind HasWarnings, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                        <Button
+                            Grid.Column="1"
+                            Width="36"
+                            Height="32"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Akcje konta"
+                            Background="Transparent"
+                            BorderThickness="0">
+                            <FontIcon FontSize="16" Glyph="&#xE712;" />
+                            <Button.Flyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem
+                                        Click="SetPassword_Click"
+                                        IsEnabled="{x:Bind CanManagePassword}"
+                                        Tag="{x:Bind}"
+                                        Text="Zmień hasło…">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE192;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Click="Remove_Click" Tag="{x:Bind}" Text="Usuń z grupy RDP…">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE74D;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>

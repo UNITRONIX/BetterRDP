@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   core:
     name: Core tests
@@ -28,7 +32,25 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - uses: microsoft/setup-msbuild@v2
       - name: Test session APIs and core
         run: dotnet test BetterRDP.sln -c Release --nologo
       - name: Build the WinUI host app
-        run: dotnet build src/BetterRDP.HostApp/BetterRDP.HostApp.csproj -c Release --nologo
+        env:
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: msbuild src/BetterRDP.HostApp/BetterRDP.HostApp.csproj -restore -p:Configuration=Release -nologo -v:m
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Publish host and build Setup EXE
+        shell: pwsh
+        env:
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: |
+          ./scripts/build-installer.ps1 -SkipNative
+          Get-ChildItem artifacts/setup/BetterRDP-Setup-*.exe | ForEach-Object { $_.FullName; "{0:N0} bytes" -f $_.Length }
+      - name: Upload Setup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterRDP-Setup
+          path: artifacts/setup/BetterRDP-Setup-*.exe
+          if-no-files-found: error

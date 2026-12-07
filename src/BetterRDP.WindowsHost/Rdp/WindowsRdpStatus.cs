@@ -4,7 +4,6 @@ using System.Net.Sockets;
 using BetterRDP.Core;
 using BetterRDP.Core.Models;
 using BetterRDP.Core.Services;
-using BetterRDP.Core.Sessions;
 using Microsoft.Win32;
 
 namespace BetterRDP.WindowsHost.Rdp;
@@ -20,18 +19,12 @@ public sealed class WindowsRdpStatus : IHostRdpStatus
     private static RdpHostStatus Read(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var enabled = ReadDword(TerminalServerKey, "fDenyTSConnections") == 0;
-        var port = ReadDword(RdpTcpKey, "PortNumber") ?? 3389;
-        if (port is < 1 or > 65535)
-        {
-            port = 3389;
-        }
-
-        var nlaValue = ReadDword(RdpTcpKey, "UserAuthentication");
-        var nla = nlaValue is null || nlaValue != 0;
+        var enabled = IsRemoteDesktopEnabled();
+        var port = ReadListenerPort();
+        var nla = IsNlaRequired();
         var running = TermService.IsRunning();
         var listening = running && ProbeListener(port);
-        var firewall = FirewallProbe.AllowsInboundTcp(port);
+        var firewall = FirewallRules.AllowsInboundTcp(port);
         return new RdpHostStatus(
             Environment.MachineName,
             ListIPv4(),
@@ -43,6 +36,37 @@ public sealed class WindowsRdpStatus : IHostRdpStatus
             firewall);
     }
 
+    internal static int ReadListenerPort()
+    {
+        var port = ReadDword(RdpTcpKey, "PortNumber") ?? 3389;
+        return port is >= 1 and <= 65535 ? port : 3389;
+    }
+
+    internal static bool IsRemoteDesktopEnabled()
+        => ReadDword(TerminalServerKey, "fDenyTSConnections") == 0;
+
+    internal static bool IsNlaRequired()
+    {
+        var nlaValue = ReadDword(RdpTcpKey, "UserAuthentication");
+        return nlaValue is null || nlaValue != 0;
+    }
+
+    internal static bool ProbeLoopback(int port) => ProbeListener(port);
+
+    internal static bool HasTcpListener(int port)
+    {
+        try
+        {
+            return IPGlobalProperties.GetIPGlobalProperties()
+                .GetActiveTcpListeners()
+                .Any(endpoint => endpoint.Port == port);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     internal static int? ReadDword(string keyPath, string name)
     {
         using var key = Registry.LocalMachine.OpenSubKey(keyPath, writable: false);
@@ -52,6 +76,14 @@ public sealed class WindowsRdpStatus : IHostRdpStatus
             uint value => unchecked((int)value),
             _ => null
         };
+    }
+
+    internal static void WriteDword(string keyPath, string name, int value)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(keyPath, writable: true)
+            ?? throw new HostOperationException(
+                $"Brak klucza rejestru {keyPath}. Uruchom BetterRDP jako administrator.");
+        key.SetValue(name, value, RegistryValueKind.DWord);
     }
 
     private static IReadOnlyList<string> ListIPv4()
@@ -95,58 +127,6 @@ public sealed class WindowsRdpStatus : IHostRdpStatus
         catch
         {
             return false;
-        }
-    }
-}
-
-internal static class FirewallProbe
-{
-    public static bool? AllowsInboundTcp(int port)
-    {
-        try
-        {
-            var type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
-            if (type is null)
-            {
-                return null;
-            }
-
-            dynamic policy = Activator.CreateInstance(type)
-                ?? throw new InvalidOperationException("Brak zasad zapory.");
-            foreach (dynamic rule in policy.Rules)
-            {
-                try
-                {
-                    if (rule.Enabled != true || (int)rule.Protocol != 6 || (int)rule.Direction != 1 || (int)rule.Action != 1)
-                    {
-                        continue;
-                    }
-
-                    string ports = rule.LocalPorts;
-                    if (PortList.Contains(ports, port))
-                    {
-                        return true;
-                    }
-                }
-                catch (HostOperationException)
-                {
-                    throw;
-                }
-                catch
-                {
-                    // Some rules expose properties the COM caller cannot read.
-                }
-            }
-
-            return false;
-        }
-        catch (HostOperationException)
-        {
-            throw;
-        }
-        catch
-        {
-            return null;
         }
     }
 }

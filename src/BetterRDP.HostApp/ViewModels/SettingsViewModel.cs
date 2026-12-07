@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
 using BetterRDP.Core.Models;
 using BetterRDP.Core.Services;
 using BetterRDP.HostApp.Services;
@@ -11,18 +13,24 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IStartupRegistration _startup;
     private readonly IRdpListenerConfig _listener;
     private readonly IThemeApplier _theme;
+    private readonly IAppLog _log;
 
     public SettingsViewModel(
         IAppSettingsStore store,
         IStartupRegistration startup,
         IRdpListenerConfig listener,
-        IThemeApplier theme)
+        IThemeApplier theme,
+        IAppLog log)
     {
         _store = store;
         _startup = startup;
         _listener = listener;
         _theme = theme;
+        _log = log;
+        LogDirectory = log.DirectoryPath;
     }
+
+    public ObservableCollection<string> RecentErrors { get; } = [];
 
     [ObservableProperty]
     private int refreshIntervalSeconds = AppSettings.DefaultRefreshIntervalSeconds;
@@ -34,6 +42,9 @@ public partial class SettingsViewModel : ObservableObject
     private AppTheme theme;
 
     [ObservableProperty]
+    private bool trayNotificationsEnabled = true;
+
+    [ObservableProperty]
     private int port = 3389;
 
     [ObservableProperty]
@@ -41,6 +52,15 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private string? notice;
+
+    [ObservableProperty]
+    private string logDirectory = "";
+
+    [ObservableProperty]
+    private bool hasRecentErrors;
+
+    [ObservableProperty]
+    private bool hasNoRecentErrors = true;
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
@@ -55,13 +75,16 @@ public partial class SettingsViewModel : ObservableObject
         var settings = _store.Load();
         RefreshIntervalSeconds = settings.RefreshIntervalSeconds;
         Theme = settings.Theme;
+        TrayNotificationsEnabled = settings.TrayNotificationsEnabled;
+        LogDirectory = _log.DirectoryPath;
+        RefreshRecentErrors();
         try
         {
             LaunchAtStartup = _startup.IsEnabled();
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
             LaunchAtStartup = settings.LaunchAtStartup;
         }
 
@@ -71,7 +94,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
         }
     }
 
@@ -94,7 +117,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
         }
     }
 
@@ -104,6 +127,15 @@ public partial class SettingsViewModel : ObservableObject
         Theme = theme;
         _theme.Apply(theme);
         Notice = "Zmieniono motyw.";
+    }
+
+    public void UpdateTrayNotifications(bool enabled)
+    {
+        Save(settings => settings.TrayNotificationsEnabled = enabled);
+        TrayNotificationsEnabled = enabled;
+        Notice = enabled
+            ? "Powiadomienia zasobnika włączone."
+            : "Powiadomienia zasobnika wyłączone.";
     }
 
     public async Task ApplyPortAsync(int port)
@@ -117,7 +149,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
         }
     }
 
@@ -132,8 +164,38 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            ErrorMessage = exception.Message;
+            ReportError(exception);
         }
+    }
+
+    public void OpenLogFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(_log.DirectoryPath);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _log.DirectoryPath,
+                UseShellExecute = true
+            });
+            Notice = "Otwarto folder logów.";
+        }
+        catch (Exception exception)
+        {
+            ReportError(exception);
+        }
+    }
+
+    public void RefreshRecentErrors()
+    {
+        RecentErrors.Clear();
+        foreach (var entry in _log.ReadRecentErrors(12))
+        {
+            RecentErrors.Add(entry);
+        }
+
+        HasRecentErrors = RecentErrors.Count > 0;
+        HasNoRecentErrors = !HasRecentErrors;
     }
 
     private void Save(Action<AppSettings> change)
@@ -142,5 +204,12 @@ public partial class SettingsViewModel : ObservableObject
         change(settings);
         _store.Save(settings);
         ErrorMessage = null;
+    }
+
+    private void ReportError(Exception exception)
+    {
+        _log.Error(nameof(SettingsViewModel), exception.Message, exception);
+        ErrorMessage = exception.Message;
+        RefreshRecentErrors();
     }
 }

@@ -24,6 +24,7 @@ public sealed partial class SettingsPage : Page
         await ViewModel.LoadAsync();
         RefreshBox.Value = ViewModel.RefreshIntervalSeconds;
         StartupToggle.IsOn = ViewModel.LaunchAtStartup;
+        TrayNotificationsToggle.IsOn = ViewModel.TrayNotificationsEnabled;
         PortBox.Value = ViewModel.Port;
         ThemeBox.SelectedIndex = ViewModel.Theme switch
         {
@@ -58,6 +59,16 @@ public sealed partial class SettingsPage : Page
         }
 
         ViewModel.UpdateStartup(StartupToggle.IsOn);
+    }
+
+    private void TrayNotificationsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading || TrayNotificationsToggle.IsOn == ViewModel.TrayNotificationsEnabled)
+        {
+            return;
+        }
+
+        ViewModel.UpdateTrayNotifications(TrayNotificationsToggle.IsOn);
     }
 
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -107,4 +118,8 @@ public sealed partial class SettingsPage : Page
             await ViewModel.RestartListenerAsync();
         }
     }
+
+    private void OpenLogs_Click(object sender, RoutedEventArgs e) => ViewModel.OpenLogFolder();
+
+    private void RefreshLogs_Click(object sender, RoutedEventArgs e) => ViewModel.RefreshRecentErrors();
 }

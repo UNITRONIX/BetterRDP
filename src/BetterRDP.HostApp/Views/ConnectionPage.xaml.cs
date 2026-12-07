@@ -23,6 +23,34 @@ public sealed partial class ConnectionPage : Page
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await ViewModel.RefreshAsync();
 
+    private async void Enable_Click(object sender, RoutedEventArgs e)
+        => await ViewModel.EnableRemoteDesktopAsync();
+
+    private async void Disable_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Wyłączyć Pulpit zdalny?",
+            Content = "Nowe połączenia RDP zostaną zablokowane. Aktywne sesje mogą pozostać do rozłączenia.",
+            PrimaryButtonText = "Wyłącz",
+            CloseButtonText = "Anuluj",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        await ViewModel.DisableRemoteDesktopAsync();
+    }
+
+    private async void Firewall_Click(object sender, RoutedEventArgs e)
+        => await ViewModel.OpenFirewallAsync();
+
+    private async void Diagnose_Click(object sender, RoutedEventArgs e)
+        => await ViewModel.DiagnoseAsync();
+
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -47,7 +75,7 @@ public sealed partial class ConnectionPage : Page
         catch (Exception exception)
         {
             ViewModel.SetNotice("");
-            ShowError(exception.Message);
+            ViewModel.ReportUiError(exception.Message, exception);
         }
     }
 
@@ -63,19 +91,7 @@ public sealed partial class ConnectionPage : Page
         }
         catch (Exception exception)
         {
-            ShowError(exception.Message);
+            ViewModel.ReportUiError(exception.Message, exception);
         }
-    }
-
-    private void ShowError(string message)
-    {
-        var dialog = new ContentDialog
-        {
-            Title = "Połączenie",
-            Content = message,
-            CloseButtonText = "OK",
-            XamlRoot = XamlRoot
-        };
-        _ = dialog.ShowAsync();
     }
 }

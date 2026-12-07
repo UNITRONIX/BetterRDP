@@ -20,6 +20,32 @@ internal static class TermService
         }
     }
 
+    public static void EnsureRunning()
+    {
+        using var service = Open();
+        service.Refresh();
+        if (service.Status == ServiceControllerStatus.Running)
+        {
+            return;
+        }
+
+        try
+        {
+            if (service.Status is ServiceControllerStatus.StartPending)
+            {
+                service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(40));
+                return;
+            }
+
+            service.Start();
+            service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(40));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
+        {
+            throw new HostOperationException($"Nie udało się uruchomić usługi {ServiceName}.", exception);
+        }
+    }
+
     public static void Restart()
     {
         using var service = Open();

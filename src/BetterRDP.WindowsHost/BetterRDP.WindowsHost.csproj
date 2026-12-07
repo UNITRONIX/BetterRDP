@@ -12,4 +12,8 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.1" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BetterRDP.WindowsHost.Tests" />
+  </ItemGroup>
 </Project>

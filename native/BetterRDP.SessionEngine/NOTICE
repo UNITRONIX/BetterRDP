@@ -1,0 +1,11 @@
+BetterRDP.SessionEngine
+Copyright (C) BetterRDP contributors
+
+This component is inspired by the architecture of RDP Wrapper Library
+(https://github.com/stascorp/rdpwrap), Copyright (C) Stas'M Corp.,
+licensed under the Apache License, Version 2.0.
+
+You may obtain a copy of the Apache License at:
+https://www.apache.org/licenses/LICENSE-2.0
+
+BetterRDP as a whole is licensed under the GNU General Public License v3.

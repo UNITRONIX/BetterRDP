@@ -17,10 +17,13 @@ public sealed class AppSettings
 
     public AppTheme Theme { get; set; } = AppTheme.Default;
 
+    public bool TrayNotificationsEnabled { get; set; } = true;
+
     public AppSettings Clone() => new()
     {
         RefreshIntervalSeconds = RefreshIntervalSeconds,
         LaunchAtStartup = LaunchAtStartup,
-        Theme = Theme
+        Theme = Theme,
+        TrayNotificationsEnabled = TrayNotificationsEnabled
     };
 }

@@ -4,7 +4,31 @@ public enum EngineCapability
 {
     Unknown,
     NotInstalled,
+    /// <summary>Engine files are present, but TermService loads stock termsrv.dll (safe for Windows Update).</summary>
+    Disabled,
+    /// <summary>Another termsrv/RDP wrapper or on-disk patch conflicts with BetterRDP.</summary>
+    Conflicted,
+    Unsupported,
     Ready
 }
 
-public sealed record EngineStatus(EngineCapability Capability, string Message);
+public enum EngineHealth
+{
+    Unknown,
+    Unhealthy,
+    Degraded,
+    Healthy
+}
+
+public sealed record EngineStatus(
+    EngineCapability Capability,
+    string Message,
+    string? TermsrvVersion = null,
+    EngineHealth Health = EngineHealth.Unknown,
+    string? HealthDetail = null,
+    bool SessionLimitLifted = false,
+    /// <summary>True when ServiceDll matches the captured pre-engine Windows state (or stock termsrv).</summary>
+    bool WindowsStateRestored = false,
+    EngineCollisionReport? Collision = null,
+    /// <summary>SHA-256 / Authenticode summary for the Silnik page.</summary>
+    string? Integrity = null);
