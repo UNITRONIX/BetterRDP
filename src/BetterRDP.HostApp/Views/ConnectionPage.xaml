@@ -60,6 +60,10 @@
                             Content="Wyłącz"
                             IsEnabled="{x:Bind ViewModel.CanDisableRemoteDesktop, Mode=OneWay}" />
                         <Button
+                            Click="StartTermService_Click"
+                            Content="Uruchom TermService"
+                            IsEnabled="{x:Bind ViewModel.CanStartTermService, Mode=OneWay}" />
+                        <Button
                             Click="Firewall_Click"
                             Content="Otwórz port w zaporze"
                             IsEnabled="{x:Bind ViewModel.CanOpenFirewall, Mode=OneWay}" />
@@ -100,11 +104,19 @@
                     Content="Odśwież"
                     IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}" />
             </StackPanel>
-            <ProgressRing
-                Width="28"
-                Height="28"
-                HorizontalAlignment="Left"
-                IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="8"
+                Visibility="{x:Bind ViewModel.HasOperationProgress, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                <ProgressRing
+                    Width="28"
+                    Height="28"
+                    IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Text="{x:Bind ViewModel.OperationProgress, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>

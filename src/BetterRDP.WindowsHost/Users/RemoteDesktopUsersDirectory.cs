@@ -9,6 +9,7 @@ namespace BetterRDP.WindowsHost.Users;
 public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
 {
     private const string RemoteDesktopUsersSid = "S-1-5-32-555";
+    private const string AdministratorsSid = "S-1-5-32-544";
 
     // NetAPI / Win32 results we translate to readable host messages.
     private const int AccessDenied = 5;
@@ -18,7 +19,6 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
     private const int UserAlreadyExists = 2224;
     private const int PasswordTooShort = 2245;
     private const int PasswordRestriction = 1325;
-    private const int PasswordRejected = 2247;
 
     // usri*_flags bits from lmaccess.h.
     private const int UfAccountDisable = 0x0002;
@@ -27,17 +27,24 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
     private const int UfPasswordExpired = 0x00800000;
 
     public Task<string> GetGroupNameAsync(CancellationToken cancellationToken)
-        => Task.Run(() => GroupName(), cancellationToken);
+        => Task.Run(() => GroupName(RemoteDesktopUsersSid), cancellationToken);
+
+    public Task<bool> CanManageAsync(CancellationToken cancellationToken)
+        => Task.Run(IsCurrentProcessElevated, cancellationToken);
 
     public Task<IReadOnlyList<RdpUser>> GetMembersAsync(CancellationToken cancellationToken)
         => Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var users = ReadMemberNames()
-                .Select(name => Describe(name, cancellationToken))
+            var adminMembers = ReadLocalAdministratorLeaves();
+            var users = ReadMemberNames(RemoteDesktopUsersSid)
+                .Select(name => Describe(name, adminMembers, cancellationToken))
                 .ToList();
 
-            users.Sort((left, right) => string.Compare(left.AccountName, right.AccountName, StringComparison.CurrentCultureIgnoreCase));
+            users.Sort((left, right) => string.Compare(
+                left.DisplayName,
+                right.DisplayName,
+                StringComparison.CurrentCultureIgnoreCase));
             return (IReadOnlyList<RdpUser>)users;
         }, cancellationToken);
 
@@ -45,46 +52,23 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
         => Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            EnsureCanManage();
             var account = Qualified(userName);
 
-            var info = new NetApi.LocalGroupMember { DomainAndName = account };
-            var status = NetApi.NetLocalGroupAddMembers(null, GroupName(), 3, ref info, 1);
-            switch (status)
-            {
-                case 0:
-                    return;
-                case MemberAlreadyExists:
-                    throw new HostOperationException($"{account} jest już w grupie {GroupName()}.");
-                case UserNameNotFound:
-                    throw new HostOperationException($"Nie znaleziono konta {account}. Utwórz je najpierw w systemie.");
-                case AccessDenied:
-                    throw new HostOperationException("Brak uprawnień do zmiany grupy. Uruchom BetterRDP jako administrator.");
-                default:
-                    throw new HostOperationException($"Dodanie {account} nie powiodło się (NetAPI {status}).");
-            }
+            AddToGroup(RemoteDesktopUsersSid, account, alreadyMemberMessage: $"{account} jest już w grupie {GroupName(RemoteDesktopUsersSid)}.");
         }, cancellationToken);
 
     public Task RemoveMemberAsync(string userName, CancellationToken cancellationToken)
         => Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            EnsureCanManage();
             var account = Qualified(userName);
 
-            var info = new NetApi.LocalGroupMember { DomainAndName = account };
-            var status = NetApi.NetLocalGroupDelMembers(null, GroupName(), 3, ref info, 1);
-            switch (status)
-            {
-                case 0:
-                    return;
-                case MemberNotInGroup:
-                    throw new HostOperationException($"{account} nie jest w grupie {GroupName()}.");
-                case UserNameNotFound:
-                    throw new HostOperationException($"Nie znaleziono konta {account}.");
-                case AccessDenied:
-                    throw new HostOperationException("Brak uprawnień do zmiany grupy. Uruchom BetterRDP jako administrator.");
-                default:
-                    throw new HostOperationException($"Usunięcie {account} z grupy nie powiodło się (NetAPI {status}).");
-            }
+            RemoveFromGroup(
+                RemoteDesktopUsersSid,
+                account,
+                missingMessage: $"{account} nie jest w grupie {GroupName(RemoteDesktopUsersSid)}.");
         }, cancellationToken);
 
     public Task<RdpAccountLookup> LookupAccountAsync(string userName, CancellationToken cancellationToken)
@@ -98,24 +82,47 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
             }
 
             var isForeignDomain = domain.Length > 0 && !IsMachineName(domain);
-            if (!isForeignDomain && ReadLocalFlags(leaf) is null)
+            if (isForeignDomain)
+            {
+                if (!PrincipalExists(domain, leaf))
+                {
+                    return RdpAccountLookup.NotFound;
+                }
+            }
+            else if (ReadLocalFlags(leaf) is null && !LocalPrincipalExists(leaf))
             {
                 return RdpAccountLookup.NotFound;
             }
 
-            return IsGroupMember(leaf)
+            var membershipName = isForeignDomain ? $@"{domain}\{leaf}" : leaf;
+            return IsGroupMember(RemoteDesktopUsersSid, membershipName)
                 ? RdpAccountLookup.Member
                 : RdpAccountLookup.NotMember;
         }, cancellationToken);
 
-    public Task CreateLocalUserAndGrantRdpAsync(string userName, string password, CancellationToken cancellationToken)
+    public Task<LocalUserCreateResult> CreateLocalUserAndGrantRdpAsync(
+        string userName,
+        string password,
+        RdpAccessLevel accessLevel,
+        CancellationToken cancellationToken)
         => Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            EnsureCanManage();
+            if (!Enum.IsDefined(accessLevel))
+            {
+                throw new HostOperationException("Nieznany poziom uprawnień.");
+            }
+
             var (_, leaf) = Split(userName);
             if (string.IsNullOrWhiteSpace(leaf))
             {
                 throw new HostOperationException("Podaj nazwę konta.");
+            }
+
+            if (leaf.Contains('\\') || leaf.Contains('/'))
+            {
+                throw new HostOperationException("Nowe konto lokalne podaj bez nazwy domeny, np. anna.");
             }
 
             if (string.IsNullOrEmpty(password))
@@ -144,7 +151,6 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
                 case UserAlreadyExists:
                     throw new HostOperationException($"Konto {leaf} już istnieje na tym komputerze.");
                 case PasswordTooShort:
-                case PasswordRejected:
                 case PasswordRestriction:
                     throw new HostOperationException("Hasło nie spełnia wymagań polityki haseł tego komputera.");
                 case AccessDenied:
@@ -153,27 +159,107 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
                     throw new HostOperationException($"Utworzenie konta {leaf} nie powiodło się (NetAPI {status}).");
             }
 
-            try
+            return GrantAfterCreate(leaf, accessLevel);
+        }, cancellationToken);
+
+    public Task GrantRdpAccessAsync(
+        string userName,
+        RdpAccessLevel accessLevel,
+        CancellationToken cancellationToken)
+        => Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureCanManage();
+            if (!Enum.IsDefined(accessLevel))
             {
-                var member = new NetApi.LocalGroupMember { DomainAndName = $@"{Environment.MachineName}\{leaf}" };
-                var addStatus = NetApi.NetLocalGroupAddMembers(null, GroupName(), 3, ref member, 1);
-                if (addStatus != 0 && addStatus != MemberAlreadyExists)
-                {
-                    throw new HostOperationException(
-                        $"Konto {leaf} zostało utworzone, ale dodanie do grupy {GroupName()} nie powiodło się (NetAPI {addStatus}). Dodaj je ręcznie na liście.");
-                }
+                throw new HostOperationException("Nieznany poziom uprawnień.");
             }
-            catch (HostOperationException)
+
+            var (domain, leaf) = Split(userName);
+            if (domain.Length > 0 && !IsMachineName(domain))
             {
-                throw;
+                throw new HostOperationException("Ponowienie nadania uprawnień dotyczy tylko konta lokalnego.");
             }
-            catch (Exception exception)
+
+            if (string.IsNullOrWhiteSpace(leaf))
             {
-                throw new HostOperationException(
-                    $"Konto {leaf} zostało utworzone, ale dodanie do grupy {GroupName()} nie powiodło się: {exception.Message}",
-                    exception);
+                throw new HostOperationException("Podaj nazwę konta.");
+            }
+
+            if (ReadLocalFlags(leaf) is null)
+            {
+                throw new HostOperationException($"Nie znaleziono konta lokalnego {leaf}.");
+            }
+
+            var qualified = $@"{Environment.MachineName}\{leaf}";
+            if (!IsGroupMember(RemoteDesktopUsersSid, leaf))
+            {
+                AddToGroup(
+                    RemoteDesktopUsersSid,
+                    qualified,
+                    alreadyMemberMessage: $"{qualified} jest już w grupie {GroupName(RemoteDesktopUsersSid)}.");
+            }
+
+            if (accessLevel == RdpAccessLevel.Administrator
+                && !IsGroupMember(AdministratorsSid, leaf))
+            {
+                AddToGroup(
+                    AdministratorsSid,
+                    qualified,
+                    alreadyMemberMessage: $"{qualified} jest już w grupie {GroupName(AdministratorsSid)}.");
             }
         }, cancellationToken);
+
+    private static LocalUserCreateResult GrantAfterCreate(string leaf, RdpAccessLevel accessLevel)
+    {
+        var qualified = $@"{Environment.MachineName}\{leaf}";
+        var wantAdmin = accessLevel == RdpAccessLevel.Administrator;
+        try
+        {
+            AddToGroup(
+                RemoteDesktopUsersSid,
+                qualified,
+                alreadyMemberMessage: $"{qualified} jest już w grupie {GroupName(RemoteDesktopUsersSid)}.");
+        }
+        catch (Exception exception)
+        {
+            var detail = exception is HostOperationException host
+                ? host.Message
+                : exception.Message;
+            return new LocalUserCreateResult(
+                leaf,
+                AccountCreated: true,
+                RdpGroupGranted: false,
+                AdminGroupGranted: wantAdmin ? false : null,
+                ErrorMessage: $"Konto {leaf} zostało utworzone, ale dodanie do grupy RDP nie powiodło się: {detail}");
+        }
+
+        if (!wantAdmin)
+        {
+            return new LocalUserCreateResult(leaf, true, true, AdminGroupGranted: null, ErrorMessage: null);
+        }
+
+        try
+        {
+            AddToGroup(
+                AdministratorsSid,
+                qualified,
+                alreadyMemberMessage: $"{qualified} jest już w grupie {GroupName(AdministratorsSid)}.");
+            return new LocalUserCreateResult(leaf, true, true, AdminGroupGranted: true, ErrorMessage: null);
+        }
+        catch (Exception exception)
+        {
+            var detail = exception is HostOperationException host
+                ? host.Message
+                : exception.Message;
+            return new LocalUserCreateResult(
+                leaf,
+                AccountCreated: true,
+                RdpGroupGranted: true,
+                AdminGroupGranted: false,
+                ErrorMessage: $"Konto {leaf} utworzono i dodano do grupy RDP, ale nadanie roli Administrator nie powiodło się: {detail}");
+        }
+    }
 
     public Task SetLocalPasswordAsync(string userName, string password, CancellationToken cancellationToken)
         => Task.Run(() =>
@@ -195,6 +281,8 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
                 throw new HostOperationException("Podaj nowe hasło.");
             }
 
+            EnsureCanManage();
+
             if (ReadLocalFlags(leaf) is null)
             {
                 throw new HostOperationException($"Nie znaleziono konta lokalnego {leaf}.");
@@ -209,7 +297,6 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
                 case UserNameNotFound:
                     throw new HostOperationException($"Nie znaleziono konta lokalnego {leaf}.");
                 case PasswordTooShort:
-                case PasswordRejected:
                 case PasswordRestriction:
                     throw new HostOperationException("Hasło nie spełnia wymagań polityki haseł tego komputera.");
                 case AccessDenied:
@@ -219,13 +306,80 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
             }
         }, cancellationToken);
 
-    private static RdpUser Describe(string accountName, CancellationToken cancellationToken)
+    public Task SetAccessLevelAsync(string userName, RdpAccessLevel accessLevel, CancellationToken cancellationToken)
+        => Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Enum.IsDefined(accessLevel))
+            {
+                throw new HostOperationException("Nieznany poziom uprawnień.");
+            }
+
+            var (domain, leaf) = Split(userName);
+            if (domain.Length > 0 && !IsMachineName(domain))
+            {
+                throw new HostOperationException("Poziom uprawnień można zmienić tylko dla konta lokalnego tego komputera.");
+            }
+
+            if (string.IsNullOrWhiteSpace(leaf))
+            {
+                throw new HostOperationException("Podaj nazwę konta.");
+            }
+
+            EnsureCanManage();
+
+            if (ReadLocalFlags(leaf) is null)
+            {
+                throw new HostOperationException($"Nie znaleziono konta lokalnego {leaf}.");
+            }
+
+            if (!IsGroupMember(RemoteDesktopUsersSid, leaf))
+            {
+                throw new HostOperationException(
+                    $"{leaf} nie jest w grupie {GroupName(RemoteDesktopUsersSid)} — najpierw dodaj konto do listy.");
+            }
+
+            var qualified = $@"{Environment.MachineName}\{leaf}";
+            var isAdmin = IsGroupMember(AdministratorsSid, leaf);
+            if (accessLevel == RdpAccessLevel.Administrator)
+            {
+                if (!isAdmin)
+                {
+                    AddToGroup(
+                        AdministratorsSid,
+                        qualified,
+                        alreadyMemberMessage: $"{qualified} jest już w grupie {GroupName(AdministratorsSid)}.");
+                }
+
+                return;
+            }
+
+            if (!isAdmin)
+            {
+                return;
+            }
+
+            EnsureNotLastLocalAdministrator(leaf);
+            RemoveFromGroup(
+                AdministratorsSid,
+                qualified,
+                missingMessage: $"{qualified} nie jest w grupie {GroupName(AdministratorsSid)}.");
+        }, cancellationToken);
+
+    private static RdpUser Describe(
+        string accountName,
+        HashSet<string> localAdministratorLeaves,
+        CancellationToken cancellationToken)
     {
         var (domain, leaf) = Split(accountName);
         var isLocal = domain.Length == 0 || IsMachineName(domain);
+        var accessLevel = isLocal && localAdministratorLeaves.Contains(leaf)
+            ? RdpAccessLevel.Administrator
+            : RdpAccessLevel.User;
+
         if (!isLocal)
         {
-            return new RdpUser(accountName, IsLocal: false, IsStatusKnown: false);
+            return new RdpUser(accountName, IsLocal: false, IsStatusKnown: false, AccessLevel: accessLevel);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -233,7 +387,7 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
         if (flags is null)
         {
             // A nested group, alias, or an account the SAM cannot resolve.
-            return new RdpUser(accountName, IsStatusKnown: false);
+            return new RdpUser(accountName, IsStatusKnown: false, AccessLevel: accessLevel);
         }
 
         var value = flags.Value;
@@ -243,7 +397,74 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
             IsEnabled: (value & UfAccountDisable) == 0,
             IsLockedOut: (value & UfLockout) != 0,
             PasswordExpired: (value & UfPasswordExpired) != 0 && (value & UfDontExpirePassword) == 0,
-            PasswordNeverExpires: (value & UfDontExpirePassword) != 0);
+            PasswordNeverExpires: (value & UfDontExpirePassword) != 0,
+            AccessLevel: accessLevel);
+    }
+
+    private static void EnsureNotLastLocalAdministrator(string leaf)
+    {
+        var admins = ReadLocalAdministratorLeaves();
+        if (admins.Count <= 1 && admins.Contains(leaf))
+        {
+            throw new HostOperationException(
+                "Nie można obniżyć uprawnień ostatniego lokalnego administratora. Najpierw nadaj rolę Administrator innemu kontu.");
+        }
+    }
+
+    private static HashSet<string> ReadLocalAdministratorLeaves()
+    {
+        var leaves = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var member in ReadMemberNames(AdministratorsSid))
+        {
+            var (domain, leaf) = Split(member);
+            if ((domain.Length == 0 || IsMachineName(domain))
+                && !string.IsNullOrWhiteSpace(leaf)
+                && ReadLocalFlags(leaf) is not null)
+            {
+                leaves.Add(leaf);
+            }
+        }
+
+        return leaves;
+    }
+
+    private static void AddToGroup(string groupSid, string account, string alreadyMemberMessage)
+    {
+        var info = new NetApi.LocalGroupMember { DomainAndName = account };
+        var status = NetApi.NetLocalGroupAddMembers(null, GroupName(groupSid), 3, ref info, 1);
+        switch (status)
+        {
+            case 0:
+            case MemberAlreadyExists when groupSid == AdministratorsSid:
+                return;
+            case MemberAlreadyExists:
+                throw new HostOperationException(alreadyMemberMessage);
+            case UserNameNotFound:
+                throw new HostOperationException($"Nie znaleziono konta {account}. Utwórz je najpierw w systemie.");
+            case AccessDenied:
+                throw new HostOperationException("Brak uprawnień do zmiany grupy. Uruchom BetterRDP jako administrator.");
+            default:
+                throw new HostOperationException($"Dodanie {account} nie powiodło się (NetAPI {status}).");
+        }
+    }
+
+    private static void RemoveFromGroup(string groupSid, string account, string missingMessage)
+    {
+        var info = new NetApi.LocalGroupMember { DomainAndName = account };
+        var status = NetApi.NetLocalGroupDelMembers(null, GroupName(groupSid), 3, ref info, 1);
+        switch (status)
+        {
+            case 0:
+                return;
+            case MemberNotInGroup:
+                throw new HostOperationException(missingMessage);
+            case UserNameNotFound:
+                throw new HostOperationException($"Nie znaleziono konta {account}.");
+            case AccessDenied:
+                throw new HostOperationException("Brak uprawnień do zmiany grupy. Uruchom BetterRDP jako administrator.");
+            default:
+                throw new HostOperationException($"Usunięcie {account} z grupy nie powiodło się (NetAPI {status}).");
+        }
     }
 
     private static int? ReadLocalFlags(string account)
@@ -265,12 +486,12 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
         }
     }
 
-    private static bool IsGroupMember(string account)
+    private static bool IsGroupMember(string groupSid, string account)
     {
         var (domain, leaf) = Split(account);
         var targetDomain = domain.Length == 0 || IsMachineName(domain) ? Environment.MachineName : domain;
 
-        return ReadMemberNames().Any(member =>
+        return ReadMemberNames(groupSid).Any(member =>
         {
             var (memberDomain, memberLeaf) = Split(member);
             var otherDomain = memberDomain.Length == 0 || IsMachineName(memberDomain)
@@ -281,9 +502,33 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
         });
     }
 
-    private static List<string> ReadMemberNames()
+    /// <summary>
+    /// A member can be a local group instead of a user account; NetUserGetInfo returns
+    /// nothing for those, so resolve the name to a SID before declaring it missing.
+    /// </summary>
+    private static bool LocalPrincipalExists(string account)
+        => PrincipalExists(Environment.MachineName, account);
+
+    private static bool PrincipalExists(string domain, string account)
     {
-        var group = GroupName();
+        try
+        {
+            _ = new NTAccount(domain, account).Translate(typeof(SecurityIdentifier));
+            return true;
+        }
+        catch (IdentityNotMappedException)
+        {
+            return false;
+        }
+        catch (SystemException)
+        {
+            return false;
+        }
+    }
+
+    private static List<string> ReadMemberNames(string groupSid)
+    {
+        var group = GroupName(groupSid);
         var status = NetApi.NetLocalGroupGetMembers(
             null,
             group,
@@ -323,6 +568,22 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
         }
     }
 
+    private static void EnsureCanManage()
+    {
+        if (!IsCurrentProcessElevated())
+        {
+            throw new HostOperationException(
+                "Brak uprawnień administratora. Uruchom BetterRDP jako administrator, aby zarządzać kontami.");
+        }
+    }
+
+    private static bool IsCurrentProcessElevated()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var principal = new WindowsPrincipal(identity);
+        return principal.IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
     private static string Qualified(string userName)
     {
         if (string.IsNullOrWhiteSpace(userName))
@@ -347,9 +608,9 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
             : (string.Empty, value);
     }
 
-    private static string GroupName()
+    private static string GroupName(string sid)
     {
-        var account = (NTAccount)new SecurityIdentifier(RemoteDesktopUsersSid).Translate(typeof(NTAccount));
+        var account = (NTAccount)new SecurityIdentifier(sid).Translate(typeof(NTAccount));
         var value = account.Value;
         var slash = value.LastIndexOf('\\');
         return slash >= 0 ? value[(slash + 1)..] : value;

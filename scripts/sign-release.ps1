@@ -3,7 +3,7 @@
 #   BETTERRDP_SIGN_THUMBPRINT  — preferred (cert in CurrentUser\My or LocalMachine\My)
 #   BETTERRDP_SIGN_PFX         — path to .pfx
 #   BETTERRDP_SIGN_PFX_PASSWORD
-#   BETTERRDP_SIGN_TIMESTAMP   — RFC3161 URL (default DigiCert)
+#   BETTERRDP_SIGN_TIMESTAMP   — RFC3161 URL (default Sectigo HTTPS; DigiCert's public TSA is HTTP-only)
 # Exit 0 with a warning when no cert is configured (dev builds stay unsigned).
 
 $ErrorActionPreference = "Stop"
@@ -11,7 +11,9 @@ $root = Split-Path -Parent $PSScriptRoot
 $hostDir = Join-Path $root "artifacts\host"
 $engineDll = Join-Path $hostDir "Engine\BetterRDP.SessionEngine.dll"
 $hostExe = Join-Path $hostDir "BetterRDP.exe"
-$timestamp = if ($env:BETTERRDP_SIGN_TIMESTAMP) { $env:BETTERRDP_SIGN_TIMESTAMP } else { "http://timestamp.digicert.com" }
+# DigiCert documents http://timestamp.digicert.com only; https://timestamp.digicert.com does not answer.
+# Default to a reachable HTTPS RFC3161 endpoint. Override with BETTERRDP_SIGN_TIMESTAMP if needed.
+$timestamp = if ($env:BETTERRDP_SIGN_TIMESTAMP) { $env:BETTERRDP_SIGN_TIMESTAMP } else { "https://timestamp.sectigo.com" }
 
 function Find-SignTool {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
@@ -69,4 +71,16 @@ foreach ($file in $targets) {
     Write-Host "Signed $file"
 }
 
-Write-Host "Authenticode signing complete."
+foreach ($file in $targets) {
+    & $signtool verify /pa /all $file
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool verify failed for $file (exit $LASTEXITCODE)"
+    }
+    $sig = Get-AuthenticodeSignature -FilePath $file
+    if ($sig.Status -ne "Valid") {
+        throw "Get-AuthenticodeSignature status for $file is $($sig.Status)"
+    }
+    Write-Host "Verified $file ($($sig.Status))"
+}
+
+Write-Host "Authenticode signing complete (timestamp: $timestamp)."

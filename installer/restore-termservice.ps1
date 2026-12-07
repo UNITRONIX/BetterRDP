@@ -1,4 +1,6 @@
-# Called by the BetterRDP uninstaller (elevated) before files are removed.
+# Manual recovery helper. The Inno Setup uninstaller restores TermService in [Code]
+# (BetterRDP.iss) without invoking this script, so uninstall does not depend on
+# ExecutionPolicy Bypass. Keep this file for emergency repair from an elevated shell.
 # If TermService still points at BetterRDP.SessionEngine.dll, restore the
 # captured stock ServiceDll (or the default termsrv.dll) and restart the service.
 $ErrorActionPreference = "Stop"

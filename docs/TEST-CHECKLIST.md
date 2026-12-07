@@ -9,12 +9,24 @@ powershell -File scripts\publish-host.ps1
 powershell -File scripts\build-installer.ps1
 ```
 
+### Local WinUI build (WMC9999 on pl-PL)
+
+On a Polish Windows locale, `dotnet build` of the HostApp can fail with XamlCompiler `WMC9999` (missing `ErrorMessages.resources` for the UI culture). CI already builds HostApp with Visual Studio MSBuild; do not change that. For a local CLI build on this machine, force invariant globalization for the session:
+
+```powershell
+$env:DOTNET_CLI_UI_LANGUAGE = "en"
+$env:DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = "1"
+dotnet build src\BetterRDP.HostApp\BetterRDP.HostApp.csproj -c Release
+```
+
+`dotnet test` (Core / WindowsHost) does not need that setting. Clear the variables afterward if you want normal UI culture again: `Remove-Item Env:DOTNET_SYSTEM_GLOBALIZATION_INVARIANT, Env:DOTNET_CLI_UI_LANGUAGE`.
+
 Covered by `dotnet test` (no `mstsc`):
 
 | Area | What |
 | --- | --- |
 | Engine status | `Evaluate` matrix: NotInstalled / Disabled / Ready / Unsupported / Conflicted, session-limit flags, missing DLL/INI, leftover warnings |
-| Engine hardening | DiskPatchGuard (never write System32 `termsrv.dll`), integrity manifest SHA-256 trusted/mismatch |
+| Engine hardening | DiskPatchGuard (never write System32 `termsrv.dll`), integrity manifest SHA-256 trusted/mismatch, Deploy blocked without manifest / incomplete file set, CR/LF host rejected in `.rdp` export |
 | Collision scanner | Foreign ServiceDll, leftover RDP Wrapper paths, termsrv backup / trust signals |
 | Multi-session board | Console + two concurrent RDP cards; disconnected RDP kept for logoff; listen/idle hidden |
 | Session watch | Second RDP connect while first stays; one disconnect / forced logoff while sibling stays |
@@ -47,7 +59,7 @@ The interactive checklist below stays manual. Actions cannot click through the e
 
 ## One Remote Desktop client
 
-1. On the host, open Windows Settings and turn Remote Desktop on if the Połączenie page says it is off.
+1. On **Połączenie**, if Pulpit zdalny shows **Wyłączony**, use **Włącz** (accent). Confirm firewall is unchanged until **Otwórz port w zaporze**. Confirm disable asks for confirmation. If TermService is stopped, **Uruchom TermService** starts it (Settings still has restart). Toggle NLA and confirm the tile matches. Run **Uruchom diagnostykę** (read-only summary; uses `GetActiveTcpListeners` for listen check). While an action runs, confirm `ProgressRing` + progress text appear and buttons stay disabled; after success **or** error the tiles refresh. Firewall button should be disabled when the Zapora tile already shows **Zezwala**.
 2. Start BetterRDP. Confirm **Sesje** lists the console session and marks it as "Ta sesja".
 2a. Close the window to tray (one tray icon). Launch `BetterRDP.exe` again — no second tray icon; the existing window restores.
 2b. With **Powiadomienia zasobnika** on (Ustawienia), hide the window to tray. A new RDP logon should show a balloon **Nowa sesja RDP**; disconnect should show **Sesja rozłączona**. An engine health drop (e.g. stop TermService while Ready) should show **Błąd silnika**.
@@ -59,16 +71,17 @@ The interactive checklist below stays manual. Actions cannot click through the e
 8. Log off that session and confirm the card disappears.
 9. On **Połączenie**, export a `.rdp` file and copy the `mstsc` command. Open the file on the client and confirm it asks for a password and does not contain one.
 10. On **Użytkownicy**:
-    1. **Utwórz nowe konto lokalne**: name `rdptest`, matching passwords. The account appears on the list with **Włączone** and can sign in with `mstsc`.
+    1. **Utwórz nowe konto lokalne**: name `rdptest`, matching passwords. The account appears on the list with **Włączone** (row `StatusHint`) and can sign in with `mstsc`.
     2. Mismatched passwords show "Hasła nie są identyczne" and nothing is created.
     3. **Dodaj istniejące konto** with a name that does not exist → readable "Nie znaleziono konta" message.
     4. **Dodaj istniejące konto** with an account already in the group → "jest już w grupie" message.
-    5. Add an existing enabled local account (not an administrator) and confirm it appears with **Włączone** and can sign in via `mstsc`.
+    5. Add an existing enabled local account (not an administrator) and confirm it appears with **Włączone** and can sign in via `mstsc`. Where NetAPI does not confirm expiry, the row shows **hasło: Niedostępny** (not an empty password line).
     6. Add a disabled local account: the row shows **Wyłączone** plus the caution line about failed RDP logon.
     7. **Zmień hasło…** on a local account; sign in from `mstsc` with the new password, then confirm the old one fails.
     8. **Usuń z grupy RDP…** on a local account: confirm the dialog, the row disappears, and the Windows account still exists (`lusrmgr.msc` / `net user`).
     9. Confirm the local log at `%LocalAppData%\BetterRDP\logs` contains no password text after steps 1, 2, and 7.
-    10. Domain account in the group (if any) shows **Konto domenowe** and has no **Zmień hasło** action.
+    10. Domain account in the group (if any) shows **Konto domenowe**, **hasło: Niedostępny**, and has no **Zmień hasło** action.
+    11. If create succeeds but group add fails: both InfoBars show the outcomes; **Ponów dodanie do grupy** retries without recreating the account.
 11. On **Ustawienia**, change the refresh interval and confirm the session list follows it. Do not restart TermService unless you intend to drop live connections. Confirm **Logi lokalne** shows `%LocalAppData%\BetterRDP\logs`, **Otwórz folder logów** works, and a failed action (e.g. bad port apply without rights) appears in the recent-error list and in `host-yyyyMMdd.log`.
 12. On **Silnik**, after a published build with the native DLL: **Zainstaluj** → **Gotowy** or **Build nieobsługiwany**; health lists TermService / ServiceDll / INI / Build; **Integralność** shows SHA-256 (Authenticode if signed); limit shows wyłączony; **Kolizje: Brak**.
 13. **Wyłącz** → status **Wyłączony (bezpieczny WU)**, **Stan Windows: Przywrócony**, limit 1 sesja, pliki zostają; `ServiceDll` = termsrv; TermService działa. **Włącz** przywraca wrapper.

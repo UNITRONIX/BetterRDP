@@ -235,9 +235,9 @@ public static class TermsrvCollisionScanner
 
     private static bool TryVerifyTrust(string path)
     {
+        // Trust decision is Authenticode Trusted only. Publisher name is diagnostic elsewhere.
         var result = AuthenticodeVerifier.VerifyFile(path);
-        return result.Trusted
-               || AuthenticodeVerifier.LooksLikeMicrosoftPublisher(result.Publisher);
+        return result.Trusted;
     }
 
     private static string IdentifyWrapperLabel(string fileName)

@@ -14,6 +14,8 @@ public partial class ConnectionViewModel : ObservableObject
     private readonly IAppLog _log;
 
     private bool _remoteDesktopEnabled;
+    private bool _termServiceRunning;
+    private bool? _firewallAllowsPort;
     private bool _suppressNlaToggle;
 
     public ConnectionViewModel(
@@ -69,9 +71,14 @@ public partial class ConnectionViewModel : ObservableObject
     [ObservableProperty]
     private bool isBusy;
 
+    [ObservableProperty]
+    private string? operationProgress;
+
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
     public bool HasNotice => !string.IsNullOrEmpty(Notice);
+
+    public bool HasOperationProgress => !string.IsNullOrEmpty(OperationProgress);
 
     public bool CanRefresh => !IsBusy;
 
@@ -79,9 +86,12 @@ public partial class ConnectionViewModel : ObservableObject
 
     public bool CanDisableRemoteDesktop => !IsBusy && _remoteDesktopEnabled;
 
+    public bool CanStartTermService => !IsBusy && !_termServiceRunning;
+
     public bool CanToggleNla => !IsBusy;
 
-    public bool CanOpenFirewall => !IsBusy;
+    /// <summary>Available when the configured TCP port lacks an active allow rule (or state is unknown).</summary>
+    public bool CanOpenFirewall => !IsBusy && _firewallAllowsPort != true;
 
     public bool CanDiagnose => !IsBusy;
 
@@ -90,6 +100,9 @@ public partial class ConnectionViewModel : ObservableObject
     partial void OnNoticeChanged(string? value) => OnPropertyChanged(nameof(HasNotice));
 
     partial void OnIsBusyChanged(bool value) => NotifyCommandState();
+
+    partial void OnOperationProgressChanged(string? value)
+        => OnPropertyChanged(nameof(HasOperationProgress));
 
     partial void OnNlaRequiredChanged(bool value)
     {
@@ -102,14 +115,14 @@ public partial class ConnectionViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(AllowRefresh))]
-    public async Task RefreshAsync() => await RunBusy(async () =>
+    public async Task RefreshAsync() => await RunBusy("Odświeżanie statusu…", async () =>
     {
         await LoadStatusAsync();
         ErrorMessage = null;
     });
 
     [RelayCommand(CanExecute = nameof(AllowEnableRemoteDesktop))]
-    public async Task EnableRemoteDesktopAsync() => await RunBusy(async () =>
+    public async Task EnableRemoteDesktopAsync() => await RunBusy("Włączanie Pulpitu zdalnego…", async () =>
     {
         Notice = null;
         await _control.EnableRemoteDesktopAsync(CancellationToken.None);
@@ -119,7 +132,7 @@ public partial class ConnectionViewModel : ObservableObject
     });
 
     [RelayCommand(CanExecute = nameof(AllowDisableRemoteDesktop))]
-    public async Task DisableRemoteDesktopAsync() => await RunBusy(async () =>
+    public async Task DisableRemoteDesktopAsync() => await RunBusy("Wyłączanie Pulpitu zdalnego…", async () =>
     {
         Notice = null;
         await _control.DisableRemoteDesktopAsync(CancellationToken.None);
@@ -128,8 +141,18 @@ public partial class ConnectionViewModel : ObservableObject
         Notice = "Wyłączono Pulpit zdalny.";
     });
 
+    [RelayCommand(CanExecute = nameof(AllowStartTermService))]
+    public async Task StartTermServiceAsync() => await RunBusy("Uruchamianie TermService…", async () =>
+    {
+        Notice = null;
+        await _control.StartTermServiceAsync(CancellationToken.None);
+        await LoadStatusAsync();
+        ErrorMessage = null;
+        Notice = "Uruchomiono TermService.";
+    });
+
     [RelayCommand(CanExecute = nameof(AllowOpenFirewall))]
-    public async Task OpenFirewallAsync() => await RunBusy(async () =>
+    public async Task OpenFirewallAsync() => await RunBusy("Aktualizacja reguły zapory…", async () =>
     {
         Notice = null;
         await _control.EnsureFirewallAllowsPortAsync(CancellationToken.None);
@@ -139,7 +162,7 @@ public partial class ConnectionViewModel : ObservableObject
     });
 
     [RelayCommand(CanExecute = nameof(AllowDiagnose))]
-    public async Task DiagnoseAsync() => await RunBusy(async () =>
+    public async Task DiagnoseAsync() => await RunBusy("Diagnostyka portu…", async () =>
     {
         Notice = null;
         var diagnostic = await _control.DiagnoseAsync(CancellationToken.None);
@@ -163,7 +186,7 @@ public partial class ConnectionViewModel : ObservableObject
 
     private async Task ApplyNlaAsync(bool required)
     {
-        await RunBusy(async () =>
+        await RunBusy("Aktualizacja NLA…", async () =>
         {
             Notice = null;
             await _control.SetNlaRequiredAsync(required, CancellationToken.None);
@@ -182,6 +205,8 @@ public partial class ConnectionViewModel : ObservableObject
     private void ApplyStatus(RdpHostStatus status)
     {
         _remoteDesktopEnabled = status.RemoteDesktopEnabled;
+        _termServiceRunning = status.TermServiceRunning;
+        _firewallAllowsPort = status.FirewallAllowsPort;
         RemoteDesktopState = status.RemoteDesktopEnabled ? "Włączony" : "Wyłączony";
         ServiceState = status.TermServiceRunning ? "Działa" : "Zatrzymana";
         NlaState = status.NlaRequired ? "Wymagane" : "Wyłączone";
@@ -215,9 +240,16 @@ public partial class ConnectionViewModel : ObservableObject
         PortText = diagnostic.Port.ToString();
     }
 
-    private async Task RunBusy(Func<Task> action)
+    private async Task RunBusy(string? progress, Func<Task> action)
     {
+        if (IsBusy)
+        {
+            return;
+        }
+
         IsBusy = true;
+        OperationProgress = progress;
+        NotifyCommandState();
         try
         {
             await action();
@@ -229,13 +261,16 @@ public partial class ConnectionViewModel : ObservableObject
             {
                 await LoadStatusAsync();
             }
-            catch
+            catch (Exception refreshException)
             {
-                // keep previous UI state
+                _log.Warning(
+                    nameof(ConnectionViewModel),
+                    $"Nie udało się odświeżyć statusu po błędzie: {refreshException.Message}");
             }
         }
         finally
         {
+            OperationProgress = null;
             IsBusy = false;
         }
     }
@@ -246,6 +281,8 @@ public partial class ConnectionViewModel : ObservableObject
 
     private bool AllowDisableRemoteDesktop() => CanDisableRemoteDesktop;
 
+    private bool AllowStartTermService() => CanStartTermService;
+
     private bool AllowOpenFirewall() => CanOpenFirewall;
 
     private bool AllowDiagnose() => CanDiagnose;
@@ -255,12 +292,14 @@ public partial class ConnectionViewModel : ObservableObject
         OnPropertyChanged(nameof(CanRefresh));
         OnPropertyChanged(nameof(CanEnableRemoteDesktop));
         OnPropertyChanged(nameof(CanDisableRemoteDesktop));
+        OnPropertyChanged(nameof(CanStartTermService));
         OnPropertyChanged(nameof(CanToggleNla));
         OnPropertyChanged(nameof(CanOpenFirewall));
         OnPropertyChanged(nameof(CanDiagnose));
         RefreshCommand.NotifyCanExecuteChanged();
         EnableRemoteDesktopCommand.NotifyCanExecuteChanged();
         DisableRemoteDesktopCommand.NotifyCanExecuteChanged();
+        StartTermServiceCommand.NotifyCanExecuteChanged();
         OpenFirewallCommand.NotifyCanExecuteChanged();
         DiagnoseCommand.NotifyCanExecuteChanged();
     }

@@ -14,8 +14,8 @@ public sealed class EngineIntegrityManifestTests
             var manifest = EngineIntegrityManifest.Create(
                 new Dictionary<string, string>
                 {
-                    ["BetterRDP.SessionEngine.dll"] = EngineIntegrityManifest.ComputeSha256Hex(dllBytes),
-                    ["BetterRDP.SessionEngine.ini"] = EngineIntegrityManifest.ComputeSha256Hex(iniBytes)
+                    [EngineIntegrityManifest.DllFileName] = EngineIntegrityManifest.ComputeSha256Hex(dllBytes),
+                    [EngineIntegrityManifest.IniFileName] = EngineIntegrityManifest.ComputeSha256Hex(iniBytes)
                 },
                 requireSignature: false);
 
@@ -40,15 +40,89 @@ public sealed class EngineIntegrityManifestTests
             var manifest = EngineIntegrityManifest.Create(
                 new Dictionary<string, string>
                 {
-                    ["BetterRDP.SessionEngine.dll"] = EngineIntegrityManifest.ComputeSha256Hex(dllBytes),
-                    ["BetterRDP.SessionEngine.ini"] = EngineIntegrityManifest.ComputeSha256Hex(iniBytes)
+                    [EngineIntegrityManifest.DllFileName] = EngineIntegrityManifest.ComputeSha256Hex(dllBytes),
+                    [EngineIntegrityManifest.IniFileName] = EngineIntegrityManifest.ComputeSha256Hex(iniBytes)
                 },
                 requireSignature: false);
 
-            File.WriteAllBytes(Path.Combine(dir, "BetterRDP.SessionEngine.dll"), Encoding.UTF8.GetBytes("tampered"));
+            File.WriteAllBytes(Path.Combine(dir, EngineIntegrityManifest.DllFileName), Encoding.UTF8.GetBytes("tampered"));
             var verdict = manifest.VerifyDirectory(dir);
             Assert.Equal(EngineIntegrityState.Mismatch, verdict.State);
             Assert.Contains("Zmieniony plik", verdict.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void VerifyDirectory_rejects_missing_required_entry()
+    {
+        var dir = CreateTempEngineDir(out var dllBytes, out _);
+        try
+        {
+            var manifest = EngineIntegrityManifest.Create(
+                new Dictionary<string, string>
+                {
+                    [EngineIntegrityManifest.DllFileName] = EngineIntegrityManifest.ComputeSha256Hex(dllBytes)
+                },
+                requireSignature: false);
+
+            var verdict = manifest.VerifyDirectory(dir);
+            Assert.Equal(EngineIntegrityState.Invalid, verdict.State);
+            Assert.Contains("dokładnie", verdict.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void VerifyDirectory_rejects_extra_entry()
+    {
+        var dir = CreateTempEngineDir(out var dllBytes, out var iniBytes);
+        try
+        {
+            var manifest = EngineIntegrityManifest.Create(
+                new Dictionary<string, string>
+                {
+                    [EngineIntegrityManifest.DllFileName] = EngineIntegrityManifest.ComputeSha256Hex(dllBytes),
+                    [EngineIntegrityManifest.IniFileName] = EngineIntegrityManifest.ComputeSha256Hex(iniBytes),
+                    ["extra.bin"] = "AA"
+                },
+                requireSignature: false);
+
+            var verdict = manifest.VerifyDirectory(dir);
+            Assert.Equal(EngineIntegrityState.Invalid, verdict.State);
+            Assert.Contains("dokładnie", verdict.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void VerifyDirectory_rejects_path_traversal_name()
+    {
+        var dir = CreateTempEngineDir(out var dllBytes, out var iniBytes);
+        try
+        {
+            var manifest = new EngineIntegrityManifest
+            {
+                SchemaVersion = EngineIntegrityManifest.CurrentSchemaVersion,
+                GeneratedUtc = DateTimeOffset.UtcNow,
+                Files = new Dictionary<string, EngineIntegrityFileEntry>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [EngineIntegrityManifest.DllFileName] = new() { Sha256 = EngineIntegrityManifest.ComputeSha256Hex(dllBytes) },
+                    ["..\\BetterRDP.SessionEngine.ini"] = new() { Sha256 = EngineIntegrityManifest.ComputeSha256Hex(iniBytes) }
+                }
+            };
+
+            var verdict = manifest.VerifyDirectory(dir);
+            Assert.Equal(EngineIntegrityState.Invalid, verdict.State);
         }
         finally
         {
@@ -82,8 +156,8 @@ public sealed class EngineIntegrityManifestTests
         Directory.CreateDirectory(dir);
         dllBytes = Encoding.UTF8.GetBytes("dll-payload");
         iniBytes = Encoding.UTF8.GetBytes("[10.0.0.1]\r\nSingleUserPatch.x64=1\r\n");
-        File.WriteAllBytes(Path.Combine(dir, "BetterRDP.SessionEngine.dll"), dllBytes);
-        File.WriteAllBytes(Path.Combine(dir, "BetterRDP.SessionEngine.ini"), iniBytes);
+        File.WriteAllBytes(Path.Combine(dir, EngineIntegrityManifest.DllFileName), dllBytes);
+        File.WriteAllBytes(Path.Combine(dir, EngineIntegrityManifest.IniFileName), iniBytes);
         return dir;
     }
 }
