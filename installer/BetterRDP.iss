@@ -131,7 +131,8 @@ end;
 
 procedure RestoreTermServiceFromUninstall;
 var
-  CurrentDll, RestorePath, StatePath, StateJson, Kind: String;
+  CurrentDll, RestorePath, StatePath, Kind: String;
+  StateJson: AnsiString;
   ResultCode: Integer;
 begin
   if not RegQueryStringValue(HKLM, TermServiceParametersKey, 'ServiceDll', CurrentDll) then
@@ -145,6 +146,7 @@ begin
   StatePath := ExpandConstant('{app}\Engine\windows-state.json');
   if FileExists(StatePath) then
   begin
+    { LoadStringFromFile requires AnsiString in Unicode Inno Setup. }
     if LoadStringFromFile(StatePath, StateJson) then
     begin
       if JsonExtractString(StateJson, 'ServiceDll') <> '' then
