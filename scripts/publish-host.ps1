@@ -55,7 +55,7 @@ if (Test-Path $signScript) {
     & $signScript
 }
 
-# SHA-256 integrity manifesto for Install/Enable gates.
+# SHA-256 integrity manifest for Install/Enable gates.
 $dllOut = Join-Path $engineOut "BetterRDP.SessionEngine.dll"
 $iniOut = Join-Path $engineOut "BetterRDP.SessionEngine.ini"
 if ((Test-Path $dllOut) -and (Test-Path $iniOut)) {

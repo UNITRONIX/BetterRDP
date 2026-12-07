@@ -172,7 +172,7 @@ static bool VerifyTermsrvTrusted(const std::wstring& path)
     data.dwStateAction = 0;
     data.dwProvFlags = 0;
 
-    LONG status = WinVerifyTrust(INVALID_HANDLE_VALUE, &action, &data);
+    LONG status = WinVerifyTrust(reinterpret_cast<HWND>(INVALID_HANDLE_VALUE), &action, &data);
     return status == ERROR_SUCCESS;
 }
 
