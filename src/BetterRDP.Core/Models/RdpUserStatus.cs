@@ -106,14 +106,15 @@ public static class RdpUserStatus
             return Unavailable;
         }
 
-        if (user.PasswordExpired)
-        {
-            return "hasło wygasło";
-        }
-
+        // Prefer UF_DONT_EXPIRE_PASSWD over UF_PASSWORD_EXPIRED (same rule as host Describe).
         if (user.PasswordNeverExpires)
         {
             return "hasło nigdy nie wygasa";
+        }
+
+        if (user.PasswordExpired)
+        {
+            return "hasło wygasło";
         }
 
         // NetAPI does not expose „password is set” / remaining days — leave it explicit.
@@ -153,7 +154,7 @@ public static class RdpUserStatus
             warnings.Add("Konto zablokowane — odblokuj je w Zarządzaniu komputerem.");
         }
 
-        if (user.PasswordExpired)
+        if (user.PasswordExpired && !user.PasswordNeverExpires)
         {
             warnings.Add("Hasło wygasło — użytkownik musi je zmienić przed logowaniem.");
         }
