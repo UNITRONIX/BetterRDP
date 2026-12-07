@@ -139,13 +139,14 @@
                                     <MenuFlyoutItem
                                         Click="SetPassword_Click"
                                         IsEnabled="{x:Bind CanManagePassword}"
+                                        Tag="{x:Bind}"
                                         Text="Zmień hasło…">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE192;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Click="Remove_Click" Text="Usuń z grupy RDP…">
+                                    <MenuFlyoutItem Click="Remove_Click" Tag="{x:Bind}" Text="Usuń z grupy RDP…">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE74D;" />
                                         </MenuFlyoutItem.Icon>

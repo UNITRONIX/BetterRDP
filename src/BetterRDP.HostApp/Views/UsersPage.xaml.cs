@@ -68,7 +68,7 @@ public sealed partial class UsersPage : Page
 
     private async void Remove_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: RdpUser user })
+        if (ResolveUser(sender) is not { } user)
         {
             return;
         }
@@ -84,7 +84,7 @@ public sealed partial class UsersPage : Page
 
     private async void SetPassword_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: RdpUser user } || !user.CanManagePassword)
+        if (ResolveUser(sender) is not { CanManagePassword: true } user)
         {
             return;
         }
@@ -142,4 +142,15 @@ public sealed partial class UsersPage : Page
 
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
+
+    /// <summary>
+    /// Menu flyout items live in their own popup root, so the row is read from Tag first
+    /// and DataContext is used as a fallback.
+    /// </summary>
+    private static RdpUser? ResolveUser(object sender) => sender switch
+    {
+        FrameworkElement { Tag: RdpUser fromTag } => fromTag,
+        FrameworkElement { DataContext: RdpUser fromContext } => fromContext,
+        _ => null
+    };
 }
