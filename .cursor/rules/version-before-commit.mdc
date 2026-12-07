@@ -1,0 +1,17 @@
+---
+description: Bump and persist app version locally before any release commit or push
+alwaysApply: true
+---
+
+# Version before commit / push
+
+When preparing a BetterRDP release or version bump:
+
+1. **Update local version first** (before `git commit` and before `git push`):
+   - `VERSION` (repo root, plain SemVer, e.g. `0.1.2`)
+   - `src/BetterRDP.HostApp/BetterRDP.HostApp.csproj` → `<Version>`
+   - `installer/BetterRDP.iss` → `#define MyAppVersion`
+   - `scripts/build-installer.ps1` → fallback `$Version`
+2. Keep all four in sync. Do not push a release commit with mismatched versions.
+3. GitHub Release notes stay **English only** (no Polish UI labels like Silnik).
+4. After version files are saved locally, then run tests, commit, push, PR → main, tag, upload assets.

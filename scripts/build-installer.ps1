@@ -50,7 +50,7 @@ if (-not $Version) {
     [xml]$proj = Get-Content -LiteralPath $csproj
     $Version = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
     if (-not $Version) {
-        $Version = "0.1.1"
+        $Version = "0.1.2"
     }
 }
 
