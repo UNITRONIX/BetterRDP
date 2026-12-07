@@ -53,22 +53,30 @@ The host app watches and manages those sessions through `wtsapi32`. It also show
 | Backup copies of `termsrv.dll` in System32, or untrusted CompanyName without valid trust | Blocking | Same |
 | Leftover RDP Wrapper files under Program Files / ProgramData | Warning | Status stays usable; health Degraded; Install still allowed |
 
-Native payload lives under `native/BetterRDP.SessionEngine/`. The wrapper loads original `termsrv.dll` and patches it **in memory** only (disk `termsrv.dll` stays untouched).
+Native payload lives under `native/BetterRDP.SessionEngine/`. The wrapper loads original `termsrv.dll` and patches it **in memory** only (disk `termsrv.dll` stays untouched). `DiskPatchGuard` refuses any Install/Enable path that would write `System32\termsrv.dll`. The native DLL also refuses in-memory patches when `termsrv.dll` fails Authenticode, and optional INI `*Old.x64` expected-bytes gates stop wrong-offset writes.
+
+### Hardening (Authenticode + integrity)
+
+| Control | Behavior |
+| --- | --- |
+| `engine.integrity.json` | Publish writes SHA-256 of DLL+INI. Install/Enable fail on mismatch/invalid manifest. |
+| Authenticode | `scripts/sign-release.ps1` (via publish) signs host + engine when `BETTERRDP_SIGN_THUMBPRINT` or `BETTERRDP_SIGN_PFX` is set. If the DLL is signed validly, the manifest sets `requireSignature: true`. Force with `BETTERRDP_REQUIRE_SIGNED_ENGINE=1`. |
+| Silnik → Integralność | Shows SHA-256 / Authenticode summary; mismatch marks health Unhealthy. |
 
 **Silnik** actions:
 
 | Action | Effect |
 | --- | --- |
-| Install | Copy payload → Program Files, set `ServiceDll`, restart TermService (limit lifted). |
-| Enable | Point `ServiceDll` at installed wrapper (files must exist); optional refresh from publish payload. |
+| Install | Verify integrity (+ signature if required) → copy payload → Program Files, set `ServiceDll`, restart TermService (limit lifted). |
+| Enable | Point `ServiceDll` at installed wrapper (files must exist); optional refresh from publish payload after the same integrity gates. |
 | Disable | Restore **captured** pre-engine `ServiceDll` (from `windows-state.json`), restart TermService, **verify** ServiceDll + running service — **keep files**. Use before Windows Update. |
 | Uninstall | Same Windows restore + verify, then delete engine files (including the state snapshot). |
 
 Before the first Install/Enable, BetterRDP writes `%ProgramFiles%\BetterRDP\Engine\windows-state.json` with the original `ServiceDll` path and registry value kind. Disable/Uninstall restore that snapshot instead of assuming a hard-coded path.
 
-Status includes health check (TermService, ServiceDll, DLL/INI, build), whether the session limit is lifted, and whether Windows state is restored.
+Status includes health check (TermService, ServiceDll, DLL/INI, build, integrity), whether the session limit is lifted, and whether Windows state is restored.
 
-Build the native DLL with `native/BetterRDP.SessionEngine/build.ps1` (VS C++ x64 tools). `scripts/publish-host.ps1` copies `Engine\` next to `BetterRDP.exe`.
+Build the native DLL with `native/BetterRDP.SessionEngine/build.ps1` (VS C++ x64 tools). `scripts/publish-host.ps1` copies `Engine\`, optionally signs, and writes `engine.integrity.json` next to `BetterRDP.exe`.
 
 ## Projects
 
@@ -88,7 +96,7 @@ tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists, INI catalo
 - `IHostRdpStatus` — `fDenyTSConnections`, `TermService`, NLA (`UserAuthentication`), listener port, inbound firewall rule, loopback connect probe.
 - `IRdpHostControl` — enable/disable Remote Desktop (registry only; does not touch firewall), set NLA, ensure inbound `BetterRDP (TCP-In)` rule for the current listener port (create or re-enable/update), port diagnostics.
 - `IConnectionProfileExporter` — `.rdp` text with `prompt for credentials:i:1`. Passwords are never written.
-- `IRdpUserDirectory` — members of the well-known group `S-1-5-32-555` (Remote Desktop Users, localized name).
+- `IRdpUserDirectory` — members of the well-known group `S-1-5-32-555` (Remote Desktop Users, localized name). Also removes a member from the group (the Windows account stays), creates a local account with a password and grants it the group, resets a local password, and looks an account up before adding it. Member rows carry local account flags from `NetUserGetInfo` level 1 (`UF_ACCOUNTDISABLE`, `UF_LOCKOUT`, `UF_PASSWORD_EXPIRED`, `UF_DONT_EXPIRE_PASSWD`) so the page can show enabled/disabled, locked-out, and password warnings. Passwords go straight into the `NetAPI` call, are never logged, and never appear in a `HostOperationException` message.
 - `IRdpListenerConfig` — read/write `RDP-Tcp\PortNumber`, restart `TermService` and the services that depend on it.
 - `ISessionHostEngine` — status/health; `InstallAsync` / `UninstallAsync` / `EnableAsync` / `DisableAsync`.
 - `IAppLog` — local daily logs under `%LocalAppData%\BetterRDP\logs\` (`host-yyyyMMdd.log`). ViewModel failures write `Error` entries and still surface the message in page `InfoBar`s. **Ustawienia** shows the folder path, opens Explorer, and lists recent errors.
@@ -104,7 +112,7 @@ WinUI 3, Mica, a left `NavigationView`, and session cards. The host is **single-
 | Page | Contents |
 | --- | --- |
 | Sesje | User, id, state, console vs RDP, client address. Disconnect, logoff, message. |
-| Użytkownicy | Remote Desktop Users, plus add account. |
+| Użytkownicy | Remote Desktop Users with per-account status (enabled/disabled, locked, password warnings). Add an existing account, create a local account with a password, change a local password, remove a member from the group. |
 | Połączenie | Host status, export `.rdp`, copy `mstsc /v:`. |
 | Silnik | Capability, session limit, Windows state, collision scan, `termsrv` version, health. Enable / Disable / Install / Uninstall / Refresh. |
 | Ustawienia | Refresh interval, per-user startup, tray notifications, theme, listener port, local logs. |

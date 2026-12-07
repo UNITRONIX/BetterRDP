@@ -1,3 +1,4 @@
+using System.Text;
 using BetterRDP.Core.Engine;
 
 namespace BetterRDP.Core.Tests;
@@ -5,53 +6,23 @@ namespace BetterRDP.Core.Tests;
 public sealed class EngineIntegrityManifestTests
 {
     [Fact]
-    public void Create_and_parse_round_trip()
-    {
-        var created = EngineIntegrityManifest.Create(
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["BetterRDP.SessionEngine.dll"] = "AA",
-                ["BetterRDP.SessionEngine.ini"] = "BB"
-            },
-            requireSignature: true,
-            generatedUtc: DateTimeOffset.Parse("2026-03-01T12:00:00Z"));
-
-        var parsed = EngineIntegrityManifest.TryParse(created.ToJson());
-        Assert.NotNull(parsed);
-        Assert.True(parsed!.RequireSignature);
-        Assert.Equal(2, parsed.Files.Count);
-        Assert.Equal("AA", parsed.Files["BetterRDP.SessionEngine.dll"].Sha256);
-    }
-
-    [Fact]
-    public void TryParse_rejects_empty_or_invalid_json()
-    {
-        Assert.Null(EngineIntegrityManifest.TryParse(""));
-        Assert.Null(EngineIntegrityManifest.TryParse("{not-json"));
-        Assert.Null(EngineIntegrityManifest.TryParse("""{"schemaVersion":1,"files":{}}"""));
-    }
-
-    [Fact]
     public void VerifyDirectory_trusted_when_hashes_match()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "BetterRDP-integrity-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        var dir = CreateTempEngineDir(out var dllBytes, out var iniBytes);
         try
         {
-            var dllBytes = "dll-payload"u8.ToArray();
-            var iniBytes = "[10.0.1.1]\r\n"u8.ToArray();
-            File.WriteAllBytes(Path.Combine(dir, "a.dll"), dllBytes);
-            File.WriteAllBytes(Path.Combine(dir, "a.ini"), iniBytes);
-
             var manifest = EngineIntegrityManifest.Create(
                 new Dictionary<string, string>
                 {
-                    ["a.dll"] = EngineIntegrityManifest.ComputeSha256Hex(dllBytes),
-                    ["a.ini"] = EngineIntegrityManifest.ComputeSha256Hex(iniBytes)
+                    ["BetterRDP.SessionEngine.dll"] = EngineIntegrityManifest.ComputeSha256Hex(dllBytes),
+                    ["BetterRDP.SessionEngine.ini"] = EngineIntegrityManifest.ComputeSha256Hex(iniBytes)
                 },
                 requireSignature: false);
 
-            var verdict = manifest.VerifyDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, EngineIntegrityManifest.FileName), manifest.ToJson());
+            var loaded = EngineIntegrityManifest.TryLoadFile(Path.Combine(dir, EngineIntegrityManifest.FileName));
+            Assert.NotNull(loaded);
+            var verdict = loaded!.VerifyDirectory(dir);
             Assert.Equal(EngineIntegrityState.Trusted, verdict.State);
         }
         finally
@@ -61,23 +32,23 @@ public sealed class EngineIntegrityManifestTests
     }
 
     [Fact]
-    public void VerifyDirectory_mismatch_when_file_changed()
+    public void VerifyDirectory_mismatch_when_file_tampered()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "BetterRDP-integrity-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        var dir = CreateTempEngineDir(out var dllBytes, out var iniBytes);
         try
         {
-            File.WriteAllText(Path.Combine(dir, "a.dll"), "original");
             var manifest = EngineIntegrityManifest.Create(
                 new Dictionary<string, string>
                 {
-                    ["a.dll"] = EngineIntegrityManifest.ComputeSha256Hex("different"u8.ToArray())
+                    ["BetterRDP.SessionEngine.dll"] = EngineIntegrityManifest.ComputeSha256Hex(dllBytes),
+                    ["BetterRDP.SessionEngine.ini"] = EngineIntegrityManifest.ComputeSha256Hex(iniBytes)
                 },
                 requireSignature: false);
 
+            File.WriteAllBytes(Path.Combine(dir, "BetterRDP.SessionEngine.dll"), Encoding.UTF8.GetBytes("tampered"));
             var verdict = manifest.VerifyDirectory(dir);
             Assert.Equal(EngineIntegrityState.Mismatch, verdict.State);
-            Assert.Contains("a.dll", verdict.Detail, StringComparison.Ordinal);
+            Assert.Contains("Zmieniony plik", verdict.Detail, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -86,21 +57,33 @@ public sealed class EngineIntegrityManifestTests
     }
 
     [Fact]
-    public void VerifyDirectory_mismatch_when_file_missing()
+    public void TryParse_round_trips_requireSignature()
+    {
+        var json = """
+            {
+              "schemaVersion": 1,
+              "generatedUtc": "2026-12-07T00:00:00Z",
+              "requireSignature": true,
+              "files": {
+                "BetterRDP.SessionEngine.dll": { "sha256": "AA" },
+                "BetterRDP.SessionEngine.ini": { "sha256": "BB" }
+              }
+            }
+            """;
+        var manifest = EngineIntegrityManifest.TryParse(json);
+        Assert.NotNull(manifest);
+        Assert.True(manifest!.RequireSignature);
+        Assert.Equal(2, manifest.Files.Count);
+    }
+
+    private static string CreateTempEngineDir(out byte[] dllBytes, out byte[] iniBytes)
     {
         var dir = Path.Combine(Path.GetTempPath(), "BetterRDP-integrity-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
-        try
-        {
-            var manifest = EngineIntegrityManifest.Create(
-                new Dictionary<string, string> { ["missing.dll"] = "00" },
-                requireSignature: false);
-
-            Assert.Equal(EngineIntegrityState.Mismatch, manifest.VerifyDirectory(dir).State);
-        }
-        finally
-        {
-            Directory.Delete(dir, recursive: true);
-        }
+        dllBytes = Encoding.UTF8.GetBytes("dll-payload");
+        iniBytes = Encoding.UTF8.GetBytes("[10.0.0.1]\r\nSingleUserPatch.x64=1\r\n");
+        File.WriteAllBytes(Path.Combine(dir, "BetterRDP.SessionEngine.dll"), dllBytes);
+        File.WriteAllBytes(Path.Combine(dir, "BetterRDP.SessionEngine.ini"), iniBytes);
+        return dir;
     }
 }

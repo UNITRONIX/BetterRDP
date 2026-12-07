@@ -63,6 +63,40 @@
                 <Button Click="ApplyPort_Click" Content="Zastosuj port" />
                 <Button Click="Restart_Click" Content="Restart usługi pulpitu zdalnego" />
             </StackPanel>
+            <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Text="Logi lokalne" Margin="0,12,0,0" />
+            <TextBlock
+                Opacity="0.7"
+                Text="Błędy z UI trafiają do plików dziennych w folderze aplikacji. Ostatnie wpisy Error widać poniżej."
+                TextWrapping="Wrap" />
+            <TextBlock
+                IsTextSelectionEnabled="True"
+                Text="{x:Bind ViewModel.LogDirectory, Mode=OneWay}"
+                TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Click="OpenLogs_Click" Content="Otwórz folder logów" />
+                <Button Click="RefreshLogs_Click" Content="Odśwież listę błędów" />
+            </StackPanel>
+            <TextBlock
+                Opacity="0.7"
+                Text="Brak zapisanych błędów."
+                Visibility="{x:Bind ViewModel.HasNoRecentErrors, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                TextWrapping="Wrap" />
+            <ItemsControl
+                ItemsSource="{x:Bind ViewModel.RecentErrors, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.HasRecentErrors, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock
+                            Margin="0,0,0,6"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            IsTextSelectionEnabled="True"
+                            Opacity="0.85"
+                            Text="{Binding}"
+                            TextWrapping="Wrap" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </StackPanel>
     </ScrollViewer>
 </Page>

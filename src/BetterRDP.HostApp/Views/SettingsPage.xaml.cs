@@ -118,4 +118,8 @@ public sealed partial class SettingsPage : Page
             await ViewModel.RestartListenerAsync();
         }
     }
+
+    private void OpenLogs_Click(object sender, RoutedEventArgs e) => ViewModel.OpenLogFolder();
+
+    private void RefreshLogs_Click(object sender, RoutedEventArgs e) => ViewModel.RefreshRecentErrors();
 }

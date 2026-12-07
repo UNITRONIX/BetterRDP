@@ -18,6 +18,7 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
     private const int UserAlreadyExists = 2224;
     private const int PasswordTooShort = 2245;
     private const int PasswordRestriction = 1325;
+    private const int PasswordRejected = 2247;
 
     // usri*_flags bits from lmaccess.h.
     private const int UfAccountDisable = 0x0002;
@@ -143,6 +144,7 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
                 case UserAlreadyExists:
                     throw new HostOperationException($"Konto {leaf} już istnieje na tym komputerze.");
                 case PasswordTooShort:
+                case PasswordRejected:
                 case PasswordRestriction:
                     throw new HostOperationException("Hasło nie spełnia wymagań polityki haseł tego komputera.");
                 case AccessDenied:
@@ -207,6 +209,7 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
                 case UserNameNotFound:
                     throw new HostOperationException($"Nie znaleziono konta lokalnego {leaf}.");
                 case PasswordTooShort:
+                case PasswordRejected:
                 case PasswordRestriction:
                     throw new HostOperationException("Hasło nie spełnia wymagań polityki haseł tego komputera.");
                 case AccessDenied:
@@ -264,12 +267,17 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
 
     private static bool IsGroupMember(string account)
     {
-        var leaf = Split(account).Leaf;
+        var (domain, leaf) = Split(account);
+        var targetDomain = domain.Length == 0 || IsMachineName(domain) ? Environment.MachineName : domain;
+
         return ReadMemberNames().Any(member =>
         {
-            var (domain, memberLeaf) = Split(member);
-            var name = domain.Length == 0 || IsMachineName(domain) ? memberLeaf : member;
-            return string.Equals(name, leaf, StringComparison.OrdinalIgnoreCase);
+            var (memberDomain, memberLeaf) = Split(member);
+            var otherDomain = memberDomain.Length == 0 || IsMachineName(memberDomain)
+                ? Environment.MachineName
+                : memberDomain;
+            return string.Equals(otherDomain, targetDomain, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(memberLeaf, leaf, StringComparison.OrdinalIgnoreCase);
         });
     }
 

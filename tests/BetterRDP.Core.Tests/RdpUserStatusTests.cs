@@ -1,0 +1,75 @@
+using BetterRDP.Core.Models;
+
+namespace BetterRDP.Core.Tests;
+
+public sealed class RdpUserStatusTests
+{
+    [Fact]
+    public void Enabled_local_account_has_no_warnings()
+    {
+        var user = new RdpUser(@"HOST\anna");
+
+        Assert.Equal("Włączone", user.StateText);
+        Assert.Equal("Włączone", user.StatusHint);
+        Assert.Empty(user.WarningText);
+        Assert.False(user.HasWarnings);
+        Assert.True(user.CanManagePassword);
+    }
+
+    [Fact]
+    public void Disabled_account_reports_a_warning()
+    {
+        var user = new RdpUser(@"HOST\anna", IsEnabled: false);
+
+        Assert.Equal("Wyłączone", user.StateText);
+        Assert.Contains("wyłączone", user.WarningText, StringComparison.OrdinalIgnoreCase);
+        Assert.True(user.HasWarnings);
+    }
+
+    [Fact]
+    public void Locked_out_account_wins_over_disabled_in_state()
+    {
+        var user = new RdpUser(@"HOST\anna", IsEnabled: false, IsLockedOut: true);
+
+        Assert.Equal("Zablokowane", user.StateText);
+        Assert.Contains("zablokowane", user.WarningText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Expired_password_is_reported()
+    {
+        var user = new RdpUser(@"HOST\anna", PasswordExpired: true);
+
+        Assert.Contains("hasło wygasło", user.StatusHint);
+        Assert.Contains("Hasło wygasło", user.WarningText);
+    }
+
+    [Fact]
+    public void Never_expiring_password_is_shown_in_status_only()
+    {
+        var user = new RdpUser(@"HOST\anna", PasswordNeverExpires: true);
+
+        Assert.Contains("nigdy nie wygasa", user.StatusHint);
+        Assert.Empty(user.WarningText);
+    }
+
+    [Fact]
+    public void Unknown_status_has_no_warnings_and_no_password_management()
+    {
+        var nestedGroup = new RdpUser("Administrators", IsStatusKnown: false);
+
+        Assert.Equal("Status niedostępny", nestedGroup.StateText);
+        Assert.Empty(nestedGroup.WarningText);
+        Assert.False(nestedGroup.HasWarnings);
+    }
+
+    [Fact]
+    public void Domain_account_cannot_manage_password_locally()
+    {
+        var user = new RdpUser(@"CONTOSO\anna", IsLocal: false, IsStatusKnown: false);
+
+        Assert.Equal("Konto domenowe", user.StateText);
+        Assert.Empty(user.WarningText);
+        Assert.False(user.CanManagePassword);
+    }
+}

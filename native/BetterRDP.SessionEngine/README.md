@@ -1,6 +1,6 @@
 # BetterRDP.SessionEngine
 
-x64 `ServiceDll` wrapper for `TermService`. Loads the original `System32\termsrv.dll` and applies in-memory patches described in `BetterRDP.SessionEngine.ini` (RDPWrap-compatible keys).
+x64 `ServiceDll` wrapper for `TermService`. Loads the original `System32\termsrv.dll` and applies in-memory patches described in `BetterRDP.SessionEngine.ini` (RDPWrap-compatible keys). Never writes `termsrv.dll` on disk. Refuses patches when Authenticode on `termsrv.dll` fails; optional `*Old.x64` expected bytes block wrong-offset writes.
 
 ## Build
 

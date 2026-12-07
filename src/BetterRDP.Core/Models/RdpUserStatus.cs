@@ -8,6 +8,11 @@ public static class RdpUserStatus
 {
     public static string StateText(RdpUser user)
     {
+        if (!user.IsLocal)
+        {
+            return "Konto domenowe";
+        }
+
         if (user.IsLockedOut)
         {
             return "Zablokowane";
@@ -18,24 +23,19 @@ public static class RdpUserStatus
             return "Status niedostępny";
         }
 
-        if (!user.IsLocal)
-        {
-            return "Konto domenowe";
-        }
-
         return user.IsEnabled ? "Włączone" : "Wyłączone";
     }
 
     public static string StatusHint(RdpUser user)
     {
-        if (!user.IsStatusKnown)
-        {
-            return "Nie można odczytać flag konta lokalnego na tym komputerze";
-        }
-
         if (!user.IsLocal)
         {
             return "Konto domenowe — cechy konta lokalnego niedostępne";
+        }
+
+        if (!user.IsStatusKnown)
+        {
+            return "Nie można odczytać flag konta lokalnego na tym komputerze";
         }
 
         var parts = new List<string>(3) { StateText(user) };
