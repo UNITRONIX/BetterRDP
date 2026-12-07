@@ -13,6 +13,7 @@ public partial class App : Application
     public static Window MainWindow { get; private set; } = null!;
 
     private Window? _window;
+    private SplashWindow? _splash;
 
     public App()
     {
@@ -22,9 +23,26 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
-        MainWindow = _window;
-        _window.Activate();
+        _splash = new SplashWindow();
+        _window = _splash;
+        _splash.Completed += OnSplashCompleted;
+        _splash.ShowForeground();
+    }
+
+    private void OnSplashCompleted(object? sender, EventArgs e)
+    {
+        if (_splash is not null)
+        {
+            _splash.Completed -= OnSplashCompleted;
+        }
+
+        var main = new MainWindow();
+        MainWindow = main;
+        _window = main;
+        WindowActivation.BringToFront(main, alwaysOnTop: false);
+
+        _splash?.CloseSplash();
+        _splash = null;
     }
 
     private static ServiceProvider ConfigureServices()
