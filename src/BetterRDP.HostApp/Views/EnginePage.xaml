@@ -3,97 +3,137 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Background="Transparent">
-    <StackPanel Padding="28,8,28,24" Spacing="16">
-        <StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="28,8,28,24" Spacing="12">
             <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Silnik" />
-            <TextBlock
-                Margin="0,4,0,0"
-                Opacity="0.7"
-                Text="Instalacja, bezpieczne włączanie/wyłączanie limitu sesji (bez psucia Windows Update) oraz health check."
-                TextWrapping="Wrap" />
+
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error" />
+            <InfoBar
+                IsClosable="True"
+                IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
+                Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                Severity="Success" />
+
+            <Border
+                MaxWidth="720"
+                HorizontalAlignment="Stretch"
+                Style="{StaticResource HostCardStyle}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Opacity="0.7" FontSize="12" Text="Status" />
+                        <TextBlock
+                            FontSize="22"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.StatusTitle, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Opacity="0.85"
+                            Text="{x:Bind ViewModel.AttentionMessage, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind ViewModel.HasAttention, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                            <ProgressRing
+                                Width="20"
+                                Height="20"
+                                IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Text="{x:Bind ViewModel.OperationProgress, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ViewModel.HasOperationProgress, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button
+                                x:Name="PrimaryActionButton"
+                                MinWidth="120"
+                                Click="PrimaryAction_Click"
+                                Content="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}"
+                                IsEnabled="{x:Bind ViewModel.CanPrimaryAction, Mode=OneWay}"
+                                Style="{ThemeResource AccentButtonStyle}"
+                                Visibility="{x:Bind ViewModel.ShowPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                            <Button
+                                x:Name="RefreshButton"
+                                Click="Refresh_Click"
+                                Content="Odśwież"
+                                IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}" />
+                            <Button
+                                x:Name="MoreButton"
+                                AutomationProperties.Name="Więcej"
+                                Content="Więcej"
+                                Visibility="{x:Bind ViewModel.ShowMoreActions, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                <Button.Flyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem
+                                            x:Name="UninstallMenuItem"
+                                            Click="Uninstall_Click"
+                                            IsEnabled="{x:Bind ViewModel.CanUninstall, Mode=OneWay}"
+                                            Text="Odinstaluj" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock
+                            Opacity="0.75"
+                            FontSize="12"
+                            Text="{x:Bind ViewModel.PrimaryActionHint, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind ViewModel.HasPrimaryActionHint, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
+
+                    <Expander
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        Header="Szczegóły techniczne"
+                        IsExpanded="False">
+                        <StackPanel MaxWidth="680" Spacing="10" Margin="0,8,0,0">
+                            <StackPanel Spacing="2">
+                                <TextBlock Opacity="0.7" FontSize="12" Text="Limit sesji" />
+                                <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.SessionLimit, Mode=OneWay}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock Opacity="0.7" FontSize="12" Text="Stan Windows" />
+                                <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.WindowsState, Mode=OneWay}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock Opacity="0.7" FontSize="12" Text="termsrv.dll" />
+                                <TextBlock Text="{x:Bind ViewModel.TermsrvVersion, Mode=OneWay}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock Opacity="0.7" FontSize="12" Text="Kolizje (inne wrapery / patche)" />
+                                <TextBlock
+                                    FontWeight="SemiBold"
+                                    Text="{x:Bind ViewModel.Collision, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock Opacity="0.7" FontSize="12" Text="Integralność / Authenticode" />
+                                <TextBlock
+                                    FontWeight="SemiBold"
+                                    Text="{x:Bind ViewModel.Integrity, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock Opacity="0.7" FontSize="12" Text="Health check" />
+                                <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.Health, Mode=OneWay}" />
+                                <TextBlock
+                                    Opacity="0.8"
+                                    Text="{x:Bind ViewModel.HealthDetail, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Border>
         </StackPanel>
-        <InfoBar
-            IsClosable="False"
-            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
-            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-            Severity="Error" />
-        <InfoBar
-            IsClosable="True"
-            IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
-            Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
-            Severity="Success" />
-        <Border MaxWidth="640" HorizontalAlignment="Left" Style="{StaticResource HostCardStyle}">
-            <StackPanel Spacing="8">
-                <TextBlock Opacity="0.7" FontSize="12" Text="Status" />
-                <TextBlock FontSize="22" FontWeight="SemiBold" Text="{x:Bind ViewModel.Capability, Mode=OneWay}" />
-                <TextBlock Text="{x:Bind ViewModel.Message, Mode=OneWay}" TextWrapping="Wrap" />
-                <StackPanel Margin="0,8,0,0" Spacing="2">
-                    <TextBlock Opacity="0.7" FontSize="12" Text="Limit sesji" />
-                    <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.SessionLimit, Mode=OneWay}" />
-                </StackPanel>
-                <StackPanel Margin="0,8,0,0" Spacing="2">
-                    <TextBlock Opacity="0.7" FontSize="12" Text="Stan Windows" />
-                    <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.WindowsState, Mode=OneWay}" />
-                </StackPanel>
-                <StackPanel Margin="0,8,0,0" Spacing="2">
-                    <TextBlock Opacity="0.7" FontSize="12" Text="termsrv.dll" />
-                    <TextBlock Text="{x:Bind ViewModel.TermsrvVersion, Mode=OneWay}" />
-                </StackPanel>
-                <StackPanel Margin="0,8,0,0" Spacing="2">
-                    <TextBlock Opacity="0.7" FontSize="12" Text="Kolizje (inne wrapery / patche)" />
-                    <TextBlock
-                        FontWeight="SemiBold"
-                        Text="{x:Bind ViewModel.Collision, Mode=OneWay}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Margin="0,8,0,0" Spacing="2">
-                    <TextBlock Opacity="0.7" FontSize="12" Text="Integralność / Authenticode" />
-                    <TextBlock
-                        FontWeight="SemiBold"
-                        Text="{x:Bind ViewModel.Integrity, Mode=OneWay}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Margin="0,8,0,0" Spacing="2">
-                    <TextBlock Opacity="0.7" FontSize="12" Text="Health check" />
-                    <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.Health, Mode=OneWay}" />
-                    <TextBlock
-                        Opacity="0.8"
-                        Text="{x:Bind ViewModel.HealthDetail, Mode=OneWay}"
-                        TextWrapping="Wrap" />
-                </StackPanel>
-            </StackPanel>
-        </Border>
-        <TextBlock
-            MaxWidth="640"
-            Opacity="0.7"
-            Text="Przed Windows Update użyj Wyłącz — TermService wraca do stock termsrv.dll, pliki silnika zostają. Po aktualizacji uzupełnij INI jeśli trzeba i użyj Włącz. Przy kolizji (RDP Wrapper / obcy ServiceDll / patch termsrv na dysku) najpierw odinstaluj konflikt — Zainstaluj/Włącz są zablokowane."
-            TextWrapping="Wrap" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button
-                Click="Enable_Click"
-                Content="Włącz"
-                IsEnabled="{x:Bind ViewModel.CanEnable, Mode=OneWay}" />
-            <Button
-                Click="Disable_Click"
-                Content="Wyłącz"
-                IsEnabled="{x:Bind ViewModel.CanDisable, Mode=OneWay}" />
-            <Button
-                Click="Install_Click"
-                Content="Zainstaluj"
-                IsEnabled="{x:Bind ViewModel.CanInstall, Mode=OneWay}" />
-            <Button
-                Click="Uninstall_Click"
-                Content="Odinstaluj"
-                IsEnabled="{x:Bind ViewModel.CanUninstall, Mode=OneWay}" />
-            <Button
-                Click="Refresh_Click"
-                Content="Odśwież"
-                IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}" />
-        </StackPanel>
-        <ProgressRing
-            Width="28"
-            Height="28"
-            HorizontalAlignment="Left"
-            IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
-    </StackPanel>
+    </ScrollViewer>
 </Page>
