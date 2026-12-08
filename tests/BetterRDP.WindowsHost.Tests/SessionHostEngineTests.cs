@@ -41,8 +41,8 @@ public sealed class SessionHostEngineTests
         Assert.Equal(EngineHealth.Healthy, status.Health);
         Assert.False(status.SessionLimitLifted);
         Assert.True(status.WindowsStateRestored);
-        Assert.Contains("przywrócono oryginalny ServiceDll", status.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Stan Windows: przywrócony", status.HealthDetail);
+        Assert.Contains("restored the original ServiceDll", status.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Windows state: restored", status.HealthDetail);
     }
 
     [Fact]
@@ -55,12 +55,13 @@ public sealed class SessionHostEngineTests
             termsrvVersion: "10.0.22621.1",
             iniPath: @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.ini",
             iniText: "[10.0.22621.1]\r\nSingleUserPatch.x64=1\r\n",
-            termServiceRunning: true);
+            termServiceRunning: true,
+            patchesApplied: true);
 
         Assert.Equal(EngineCapability.Ready, status.Capability);
         Assert.True(status.SessionLimitLifted);
         Assert.False(status.WindowsStateRestored);
-        Assert.Contains("Stan Windows: zmodyfikowany", status.HealthDetail);
+        Assert.Contains("Windows state: modified", status.HealthDetail);
     }
 
     [Fact]
@@ -77,7 +78,7 @@ public sealed class SessionHostEngineTests
 
         Assert.Equal(EngineCapability.Unsupported, status.Capability);
         Assert.Equal(EngineHealth.Degraded, status.Health);
-        Assert.True(status.SessionLimitLifted);
+        Assert.False(status.SessionLimitLifted);
         Assert.False(status.WindowsStateRestored);
     }
 
@@ -91,11 +92,12 @@ public sealed class SessionHostEngineTests
             termsrvVersion: "10.0.22621.1",
             iniPath: @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.ini",
             iniText: "[10.0.22621.1]\r\nSingleUserPatch.x64=1\r\n",
-            termServiceRunning: false);
+            termServiceRunning: false,
+            patchesApplied: true);
 
         Assert.Equal(EngineCapability.Ready, status.Capability);
         Assert.Equal(EngineHealth.Degraded, status.Health);
-        Assert.Contains("TermService: zatrzymany", status.HealthDetail);
+        Assert.Contains("TermService: stopped", status.HealthDetail);
     }
 
     [Fact]
@@ -176,7 +178,7 @@ public sealed class SessionHostEngineTests
         Assert.Equal(EngineHealth.Unhealthy, status.Health);
         Assert.False(status.SessionLimitLifted);
         Assert.True(status.Collision!.HasBlocking);
-        Assert.Contains("kolizj", status.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("collision", status.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -204,7 +206,7 @@ public sealed class SessionHostEngineTests
         Assert.Equal(EngineCapability.NotInstalled, status.Capability);
         Assert.Equal(EngineHealth.Degraded, status.Health);
         Assert.True(status.Collision!.HasWarningOnly);
-        Assert.Contains("pozostałości", status.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("leftover", status.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -226,11 +228,12 @@ public sealed class SessionHostEngineTests
             iniPath: @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.ini",
             iniText: "[10.0.22621.1]\r\nSingleUserPatch.x64=1\r\n",
             termServiceRunning: true,
-            collision: collision);
+            collision: collision,
+            patchesApplied: true);
 
         Assert.Equal(EngineCapability.Ready, status.Capability);
         Assert.Equal(EngineHealth.Degraded, status.Health);
-        Assert.Contains("pozostałości", status.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("leftover", status.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -248,7 +251,7 @@ public sealed class SessionHostEngineTests
         Assert.Equal(EngineCapability.NotInstalled, status.Capability);
         Assert.Equal(EngineHealth.Unhealthy, status.Health);
         Assert.False(status.SessionLimitLifted);
-        Assert.Contains("plik nie istnieje", status.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("file does not exist", status.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -264,7 +267,7 @@ public sealed class SessionHostEngineTests
             termServiceRunning: true);
 
         Assert.Equal(EngineCapability.Unsupported, status.Capability);
-        Assert.True(status.SessionLimitLifted);
+        Assert.False(status.SessionLimitLifted);
         Assert.Contains("INI", status.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -281,8 +284,8 @@ public sealed class SessionHostEngineTests
             termServiceRunning: true);
 
         Assert.Equal(EngineCapability.Unsupported, status.Capability);
-        Assert.True(status.SessionLimitLifted);
-        Assert.Contains("wersji termsrv", status.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(status.SessionLimitLifted);
+        Assert.Contains("termsrv", status.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -304,7 +307,7 @@ public sealed class SessionHostEngineTests
 
     [Theory]
     [InlineData(EngineCapability.Ready, true)]
-    [InlineData(EngineCapability.Unsupported, true)]
+    [InlineData(EngineCapability.Unsupported, false)]
     [InlineData(EngineCapability.NotInstalled, false)]
     [InlineData(EngineCapability.Disabled, false)]
     [InlineData(EngineCapability.Conflicted, false)]
@@ -319,7 +322,8 @@ public sealed class SessionHostEngineTests
                 termsrvVersion: "10.0.22621.1",
                 iniPath: @"C:\x\BetterRDP.SessionEngine.ini",
                 iniText: "[10.0.22621.1]\r\nSingleUserPatch.x64=1\r\n",
-                termServiceRunning: true),
+                termServiceRunning: true,
+                patchesApplied: true),
             EngineCapability.Unsupported => SessionHostEngine.Evaluate(
                 @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.dll",
                 linkedEngineDllExists: true,

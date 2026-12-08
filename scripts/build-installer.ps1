@@ -46,11 +46,13 @@ Or pass -InnoCompiler path\to\ISCC.exe
 }
 
 if (-not $Version) {
-    $csproj = Join-Path $root "src\BetterRDP.HostApp\BetterRDP.HostApp.csproj"
-    [xml]$proj = Get-Content -LiteralPath $csproj
-    $Version = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+    $versionFile = Join-Path $root "VERSION"
+    if (-not (Test-Path -LiteralPath $versionFile)) {
+        throw "VERSION file missing at $versionFile. Pass -Version or restore the file (GitHub Release owns bumps)."
+    }
+    $Version = (Get-Content -LiteralPath $versionFile -Raw).Trim()
     if (-not $Version) {
-        $Version = "0.1.3"
+        throw "VERSION file is empty. Pass -Version explicitly."
     }
 }
 

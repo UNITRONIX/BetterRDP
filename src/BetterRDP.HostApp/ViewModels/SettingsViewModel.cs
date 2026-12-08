@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using BetterRDP.Core.Localization;
 using BetterRDP.Core.Models;
 using BetterRDP.Core.Services;
 using BetterRDP.HostApp.Services;
+using BetterRDP.WindowsHost.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BetterRDP.HostApp.ViewModels;
@@ -38,6 +40,8 @@ public partial class SettingsViewModel : ObservableObject
 
     public bool NeedsOperator => !_operator.IsOperator;
 
+    public IReadOnlyList<LanguageInfo> Languages => L.Current.Languages;
+
     public ObservableCollection<string> RecentErrors { get; } = [];
 
     [ObservableProperty]
@@ -51,6 +55,9 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool trayNotificationsEnabled = true;
+
+    [ObservableProperty]
+    private string language = "en";
 
     [ObservableProperty]
     private int port = 3389;
@@ -84,6 +91,7 @@ public partial class SettingsViewModel : ObservableObject
         RefreshIntervalSeconds = settings.RefreshIntervalSeconds;
         Theme = settings.Theme;
         TrayNotificationsEnabled = settings.TrayNotificationsEnabled;
+        Language = string.IsNullOrWhiteSpace(settings.Language) ? "en" : settings.Language;
         LogDirectory = _log.DirectoryPath;
         RefreshRecentErrors();
         try
@@ -106,6 +114,20 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
+    public void UpdateLanguage(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)
+            || string.Equals(Language, id, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        Save(settings => settings.Language = id);
+        Language = id;
+        L.Current.SetLanguage(id);
+        Notice = L.Get("settings.notice.language");
+    }
+
     public void UpdateRefresh(int seconds)
     {
         if (!EnsureCanMutate())
@@ -115,7 +137,7 @@ public partial class SettingsViewModel : ObservableObject
 
         Save(settings => settings.RefreshIntervalSeconds = seconds);
         RefreshIntervalSeconds = Math.Clamp(seconds, 2, 120);
-        Notice = "Zapisano odstęp odświeżania.";
+        Notice = L.Get("settings.notice.refresh");
         _operator.NoteActivity();
     }
 
@@ -128,11 +150,11 @@ public partial class SettingsViewModel : ObservableObject
 
         try
         {
-            _startup.SetEnabled(enabled, Environment.ProcessPath ?? "");
+            _startup.SetEnabled(enabled, BetterRdpBackgroundService.ResolveExecutablePath());
             Save(settings => settings.LaunchAtStartup = enabled);
             LaunchAtStartup = enabled;
             ErrorMessage = null;
-            Notice = enabled ? "BetterRDP uruchomi się przy logowaniu." : "Wyłączono autostart.";
+            Notice = enabled ? L.Get("settings.notice.startup") : L.Get("settings.notice.startupoff");
             _operator.NoteActivity();
         }
         catch (Exception exception)
@@ -151,7 +173,7 @@ public partial class SettingsViewModel : ObservableObject
         Save(settings => settings.Theme = theme);
         Theme = theme;
         _theme.Apply(theme);
-        Notice = "Zmieniono motyw.";
+        Notice = L.Get("settings.notice.theme");
         _operator.NoteActivity();
     }
 
@@ -165,8 +187,8 @@ public partial class SettingsViewModel : ObservableObject
         Save(settings => settings.TrayNotificationsEnabled = enabled);
         TrayNotificationsEnabled = enabled;
         Notice = enabled
-            ? "Powiadomienia zasobnika włączone."
-            : "Powiadomienia zasobnika wyłączone.";
+            ? L.Get("settings.notice.trayon")
+            : L.Get("settings.notice.trayoff");
         _operator.NoteActivity();
     }
 
@@ -182,7 +204,7 @@ public partial class SettingsViewModel : ObservableObject
             await _listener.SetPortAsync(port, CancellationToken.None);
             Port = port;
             ErrorMessage = null;
-            Notice = "Zapisano port. Nasłuch zmieni się po restarcie usługi pulpitu zdalnego.";
+            Notice = L.Get("settings.notice.port");
             _operator.NoteActivity();
         }
         catch (Exception exception)
@@ -200,10 +222,10 @@ public partial class SettingsViewModel : ObservableObject
 
         try
         {
-            Notice = "Restart usługi pulpitu zdalnego…";
+            Notice = L.Get("settings.notice.restarting");
             await _listener.RestartListenerAsync(CancellationToken.None);
             ErrorMessage = null;
-            Notice = "Usługa pulpitu zdalnego została uruchomiona ponownie.";
+            Notice = L.Get("settings.notice.restarted");
             _operator.NoteActivity();
         }
         catch (Exception exception)
@@ -219,8 +241,6 @@ public partial class SettingsViewModel : ObservableObject
             return true;
         }
 
-        ErrorMessage = "Tryb podglądu — odblokuj tryb operatora, aby zmieniać ustawienia.";
-        Notice = null;
         return false;
     }
 
@@ -234,7 +254,7 @@ public partial class SettingsViewModel : ObservableObject
                 FileName = _log.DirectoryPath,
                 UseShellExecute = true
             });
-            Notice = "Otwarto folder logów.";
+            Notice = L.Get("settings.notice.logs");
         }
         catch (Exception exception)
         {

@@ -93,7 +93,7 @@ native/BetterRDP.SessionEngine/  ServiceDll wrapper + INI
 tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists, INI catalog
 ```
 
-`BetterRDP.Core` does not call Windows APIs, so the session board, `.rdp` export, and INI catalog are unit-tested without a fake host.
+`BetterRDP.Core` does not call Windows APIs, so the session board, `.rdp` export, and INI catalog are unit-tested without a fake host. UI text comes from JSON language files in `src/BetterRDP.Core/Localization/`; the contract is [LANGUAGES.md](LANGUAGES.md).
 
 ## Services
 
@@ -105,6 +105,7 @@ tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists, INI catalo
 - `IRdpListenerConfig` — read/write `RDP-Tcp\PortNumber`, restart `TermService` and the services that depend on it.
 - `ISessionHostEngine` — status/health; `InstallAsync` / `UninstallAsync` / `EnableAsync` / `DisableAsync`.
 - `IAppLog` — local daily logs under `%LocalAppData%\BetterRDP\logs\` (`host-yyyyMMdd.log`). ViewModel failures write `Error` entries and still surface the message in page `InfoBar`s. **Ustawienia** shows the folder path, opens Explorer, and lists recent errors.
+- `BetterRDP.Service` — headless Windows service (`BetterRDP`, LocalSystem). It starts with the system, before any logon, and calls `TermService.EnsureRunning` on a timer. It does not open a window and does not install the session engine. The Settings page turns that service Automatic or Disabled. Closing the GUI leaves the service running. **Zamknij** on the tray icon asks for an administrator password, then stops the service until the next boot.
 
 The app manifest requests administrator rights because disconnect, logoff, the listener port, and the local group require them. Session enumeration itself is a query.
 
@@ -120,7 +121,7 @@ WinUI 3, Mica, a left `NavigationView`, and session cards. The host is **single-
 | Użytkownicy | Remote Desktop Users with per-row status (`StatusHint`: role · state · hasło). Add an existing account, create a local account with a password (retry grant if group add fails), change a local password, remove a member from the group. |
 | Połączenie | Status tiles, enable/disable RDP (enable leaves firewall unchanged; accent on **Włącz** when off), start TermService, NLA toggle, **Otwórz port w zaporze** when the configured TCP port lacks an active allow rule, read-only diagnostics, export `.rdp` / `mstsc`. Busy ops use `ProgressRing` + operation text (same pattern as Silnik) and refresh status after success or error. |
 | Silnik | Capability, session limit, Windows state, collision scan, `termsrv` version, health. Enable / Disable / Install / Uninstall / Refresh. |
-| Ustawienia | Refresh interval, per-user startup, tray notifications, theme, listener port, local logs. |
+| Ustawienia | Refresh interval, start-with-Windows service, tray notifications, theme, listener port, local logs. |
 
 Listener, idle, and empty disconnected sessions are hidden. They are not people. A disconnected session that still has a user stays on the board so it can be logged off.
 
@@ -135,8 +136,9 @@ The Windows installer is Inno Setup (`installer/BetterRDP.iss`, built by `script
 | UAC | `PrivilegesRequired=admin` — Setup and the installed host both elevate. |
 | Install dir | `%ProgramFiles%\BetterRDP` with the publish payload (including `Engine\`). |
 | Shortcuts | Start Menu always; optional desktop icon. |
-| Autostart | Optional HKCU `Run\BetterRDP` (same key the Settings page uses). |
-| Uninstall | Add/Remove Programs; stops `BetterRDP.exe`, restores stock `ServiceDll` in Inno `[Code]` (no PowerShell Bypass) when the engine was linked, restarts TermService (`net stop`/`net start`, logged), then removes files. `restore-termservice.ps1` remains as a manual recovery helper (not invoked by Setup). |
+| Autostart | Optional Windows service `BetterRDP` (LocalSystem, Automatic), the same service the Settings page controls. Setup deletes the old per-user `HKCU\...\Run\BetterRDP` value. |
+| Upgrade | Before copying files, Setup stops the host/service; if `ServiceDll` points at `BetterRDP.SessionEngine.dll`, it restores stock `termsrv.dll` and restarts TermService so the DLL unlocks (avoids DeleteFile error 5). After install it re-links `ServiceDll` when the engine was previously enabled. |
+| Uninstall | Add/Remove Programs; stops `BetterRDP.exe` and deletes the `BetterRDP` service, restores stock `ServiceDll` in Inno `[Code]` (no PowerShell Bypass) when the engine was linked, restarts TermService (`net stop`/`net start`, logged), then removes files. `restore-termservice.ps1` remains as a manual recovery helper (not invoked by Setup). |
 
 ## Out of scope
 

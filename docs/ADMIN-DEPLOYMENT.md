@@ -28,10 +28,11 @@ Na Windows Pro system dopuszcza zazwyczaj **jedną interaktywną sesję** naraz 
 
 ## Co instalujesz
 
-1. **Aplikacja hosta** (`BetterRDP.exe`) — panel: Sesje, Użytkownicy, Połączenie, Silnik, Ustawienia.
-2. **Payload silnika** (folder `Engine\` obok EXE) — `BetterRDP.SessionEngine.dll` + INI. Po **Zainstaluj** w UI trafia do `%ProgramFiles%\BetterRDP\Engine\` i może zostać podpięty jako `ServiceDll` TermService.
+1. **Aplikacja hosta** (`BetterRDP.exe`) — panel: Sesje, Użytkownicy, Połączenie, Silnik, Ustawienia. Zamknięcie okna zostawia ikonę w zasobniku. Pełne wyłączenie jest w menu tej ikony i pyta o hasło administratora.
+2. **Usługa w tle** (`BetterRDP.Service.exe`, usługa Windows `BetterRDP`, konto LocalSystem) — startuje z systemem, zanim ktokolwiek się zaloguje, i utrzymuje działający `TermService`. Nie ma okna. Przy starcie komputera nie pyta o hasło.
+3. **Payload silnika** (folder `Engine\` obok EXE) — `BetterRDP.SessionEngine.dll` + INI. Po **Zainstaluj** w UI trafia do `%ProgramFiles%\BetterRDP\Engine\` i może zostać podpięty jako `ServiceDll` TermService.
 
-Instalator Setup opcjonalnie: skrót Start Menu / Pulpit, autostart przy logowaniu (HKCU Run).
+Instalator Setup opcjonalnie: skrót na Pulpicie oraz usługa startująca z systemem. Stary wpis `HKCU\...\Run` jest usuwany.
 
 ---
 
@@ -42,7 +43,7 @@ Instalator Setup opcjonalnie: skrót Start Menu / Pulpit, autostart przy logowan
 1. Pobierz `BetterRDP-Setup-<wersja>.exe` z [Releases](https://github.com/UNITRONIX/BetterRDP/releases) (lub zbuduj lokalnie — poniżej).
 2. Uruchom Setup → potwierdź UAC.
 3. Wybierz katalog (domyślnie `%ProgramFiles%\BetterRDP`).
-4. Opcjonalnie: ikona na Pulpicie, autostart przy logowaniu.
+4. Opcjonalnie: ikona na Pulpicie, usługa BetterRDP przy starcie systemu.
 5. Po instalacji uruchom **BetterRDP** (znowu UAC).
 
 ### Budowa Setup z repozytorium
@@ -198,7 +199,7 @@ Inno Setup compiler (ISCC.exe) not found
 | Silnik po instalacji z UI | `%ProgramFiles%\BetterRDP\Engine\` |
 | Zrzut ServiceDll | `...\Engine\windows-state.json` |
 | ServiceDll (rejestr) | `HKLM\SYSTEM\CurrentControlSet\Services\TermService\Parameters\ServiceDll` |
-| Autostart (opcjonalny) | `HKCU\...\Run` → wartość `BetterRDP` |
+| Usługa w tle (opcjonalna) | Usługa Windows `BetterRDP` (`BetterRDP.Service.exe`, LocalSystem, start automatyczny) |
 
 ---
 

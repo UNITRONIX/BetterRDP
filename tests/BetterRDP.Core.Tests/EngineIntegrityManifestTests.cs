@@ -48,7 +48,7 @@ public sealed class EngineIntegrityManifestTests
             File.WriteAllBytes(Path.Combine(dir, EngineIntegrityManifest.DllFileName), Encoding.UTF8.GetBytes("tampered"));
             var verdict = manifest.VerifyDirectory(dir);
             Assert.Equal(EngineIntegrityState.Mismatch, verdict.State);
-            Assert.Contains("Zmieniony plik", verdict.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Changed engine file", verdict.Detail, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -71,7 +71,7 @@ public sealed class EngineIntegrityManifestTests
 
             var verdict = manifest.VerifyDirectory(dir);
             Assert.Equal(EngineIntegrityState.Invalid, verdict.State);
-            Assert.Contains("dokładnie", verdict.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("exactly", verdict.Detail, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -96,7 +96,7 @@ public sealed class EngineIntegrityManifestTests
 
             var verdict = manifest.VerifyDirectory(dir);
             Assert.Equal(EngineIntegrityState.Invalid, verdict.State);
-            Assert.Contains("dokładnie", verdict.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("exactly", verdict.Detail, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

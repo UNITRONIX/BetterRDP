@@ -2,6 +2,8 @@ using BetterRDP.Core;
 using BetterRDP.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 
 namespace BetterRDP.HostApp.ViewModels;
 
@@ -9,13 +11,27 @@ public partial class OperatorModeViewModel : ObservableObject
 {
     private readonly IOperatorSession _operator;
     private readonly IAppLog _log;
+    private readonly DispatcherQueue? _uiQueue;
 
     public OperatorModeViewModel(IOperatorSession operatorSession, IAppLog log)
     {
         _operator = operatorSession;
         _log = log;
-        _operator.ModeChanged += (_, _) => RefreshFromSession();
+        _uiQueue = DispatcherQueue.GetForCurrentThread();
+        _operator.ModeChanged += (_, _) => Dispatch(RefreshFromSession);
+        L.Current.LanguageChanged += (_, _) => Dispatch(NotifyLanguage);
         RefreshFromSession();
+    }
+
+    private void Dispatch(Action action)
+    {
+        if (_uiQueue is null || _uiQueue.HasThreadAccess)
+        {
+            action();
+            return;
+        }
+
+        _uiQueue.TryEnqueue(() => action());
     }
 
     [ObservableProperty]
@@ -31,13 +47,14 @@ public partial class OperatorModeViewModel : ObservableObject
 
     public bool IsNotBusy => !IsBusy;
 
-    public string ModeLabel => IsOperator ? "Operator" : "Podgląd";
+    public string ModeLabel => IsOperator ? L.Get("operator.mode.operator") : L.Get("operator.mode.viewer");
 
-    public string ModeHint => IsOperator
-        ? "Mutacje odblokowane. Blokada po 10 min bezczynności."
-        : "Tryb podglądu — zmiany wymagają trybu operatora.";
+    public string ModeHint => L.Get("operator.hint");
 
-    public string ToggleLabel => IsOperator ? "Zablokuj" : "Odblokuj operatora…";
+    /// <summary>Shown only in operator mode — Window x:Bind cannot use StaticResource converters.</summary>
+    public Visibility ModeHintVisibility => IsOperator ? Visibility.Visible : Visibility.Collapsed;
+
+    public string ToggleLabel => IsOperator ? L.Get("operator.toggle.lock") : L.Get("operator.toggle.unlock");
 
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
 
@@ -48,6 +65,7 @@ public partial class OperatorModeViewModel : ObservableObject
         OnPropertyChanged(nameof(IsViewer));
         OnPropertyChanged(nameof(ModeLabel));
         OnPropertyChanged(nameof(ModeHint));
+        OnPropertyChanged(nameof(ModeHintVisibility));
         OnPropertyChanged(nameof(ToggleLabel));
     }
 
@@ -76,7 +94,7 @@ public partial class OperatorModeViewModel : ObservableObject
             if (IsOperator)
             {
                 _operator.Lock();
-                StatusMessage = "Przywrócono tryb podglądu.";
+                StatusMessage = L.Get("operator.locked");
                 return;
             }
 
@@ -84,10 +102,10 @@ public partial class OperatorModeViewModel : ObservableObject
             {
                 var unlocked = await _operator.TryUnlockAsync();
                 StatusMessage = unlocked
-                    ? "Tryb operatora odblokowany."
-                    : "Nie odblokowano trybu operatora.";
+                    ? L.Get("operator.unlocked")
+                    : L.Get("operator.unlockfailed");
             }
-            catch (HostOperationException exception) when (ShouldOfferElevatedFallback(exception.Message))
+            catch (HostOperationException exception) when (ShouldOfferElevatedFallback(exception))
             {
                 _log.Warning(nameof(OperatorModeViewModel), exception.Message);
                 if (ConfirmElevatedFallbackAsync is null || !CanOfferElevatedFallback)
@@ -99,12 +117,12 @@ public partial class OperatorModeViewModel : ObservableObject
                 var accepted = await ConfirmElevatedFallbackAsync(exception.Message);
                 if (!accepted)
                 {
-                    StatusMessage = "Anulowano odblokowanie trybu operatora.";
+                    StatusMessage = L.Get("operator.cancelled");
                     return;
                 }
 
                 _operator.UnlockElevatedSession();
-                StatusMessage = "Tryb operatora odblokowany (proces już działa jako administrator).";
+                StatusMessage = L.Get("operator.elevated");
             }
         }
         catch (Exception exception) when (exception is HostOperationException or InvalidOperationException)
@@ -132,8 +150,14 @@ public partial class OperatorModeViewModel : ObservableObject
         OnPropertyChanged(nameof(CanOfferElevatedFallback));
     }
 
-    private static bool ShouldOfferElevatedFallback(string message)
-        => message.Contains("1909", StringComparison.Ordinal)
-           || message.Contains("musi zostać zmienione", StringComparison.OrdinalIgnoreCase)
-           || message.Contains("Hasło konta wygasło", StringComparison.OrdinalIgnoreCase);
+    private void NotifyLanguage()
+    {
+        OnPropertyChanged(nameof(ModeLabel));
+        OnPropertyChanged(nameof(ModeHint));
+        OnPropertyChanged(nameof(ToggleLabel));
+    }
+
+    private static bool ShouldOfferElevatedFallback(HostOperationException exception)
+        => exception.Code is HostErrorCodes.PasswordMustChange or HostErrorCodes.PasswordExpired
+           || exception.Message.Contains("1909", StringComparison.Ordinal);
 }

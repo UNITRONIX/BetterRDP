@@ -57,7 +57,7 @@ public sealed class WindowsHostStateStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new HostOperationException("Nie udało się usunąć zrzutu stanu Windows.", exception);
+            throw new HostOperationException(L.Get("engine.state.deletefailed"), exception);
         }
     }
 }

@@ -33,7 +33,7 @@ public sealed partial class SessionsPage : Page
 
     private async void OnDisconnect(object sender, SessionItemViewModel session)
     {
-        if (await ConfirmAsync("Rozłączyć sesję?", Describe(session, "Użytkownik zostanie odłączony od pulpitu. Sesja zostanie w pamięci.")))
+        if (await ConfirmAsync(L.Get("sessions.disconnect.title"), Describe(session, L.Get("sessions.disconnect.body"))))
         {
             await ViewModel.DisconnectAsync(session.SessionId);
         }
@@ -41,7 +41,7 @@ public sealed partial class SessionsPage : Page
 
     private async void OnLogoff(object sender, SessionItemViewModel session)
     {
-        if (await ConfirmAsync("Wylogować sesję?", Describe(session, "Niezapisana praca w tej sesji może zostać utracona.")))
+        if (await ConfirmAsync(L.Get("sessions.logoff.title"), Describe(session, L.Get("sessions.logoff.body"))))
         {
             await ViewModel.LogoffAsync(session.SessionId);
         }
@@ -49,10 +49,10 @@ public sealed partial class SessionsPage : Page
 
     private async void OnMessage(object sender, SessionItemViewModel session)
     {
-        var titleBox = new TextBox { Header = "Tytuł", Text = "BetterRDP" };
+        var titleBox = new TextBox { Header = L.Get("sessions.message.subject"), Text = "BetterRDP" };
         var bodyBox = new TextBox
         {
-            Header = "Treść",
+            Header = L.Get("sessions.message.bodyheader"),
             AcceptsReturn = true,
             Height = 96,
             TextWrapping = TextWrapping.Wrap
@@ -62,10 +62,10 @@ public sealed partial class SessionsPage : Page
         panel.Children.Add(bodyBox);
         var dialog = new ContentDialog
         {
-            Title = $"Wiadomość · {session.UserName}",
+            Title = L.Format("sessions.message.title", ("user", session.UserName)),
             Content = panel,
-            PrimaryButtonText = "Wyślij",
-            CloseButtonText = "Anuluj",
+            PrimaryButtonText = L.Get("sessions.message.send"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = XamlRoot
         };
@@ -81,8 +81,8 @@ public sealed partial class SessionsPage : Page
         {
             Title = title,
             Content = message,
-            PrimaryButtonText = "Kontynuuj",
-            CloseButtonText = "Anuluj",
+            PrimaryButtonText = L.Get("common.continue"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot
         };
@@ -91,8 +91,17 @@ public sealed partial class SessionsPage : Page
 
     private static string Describe(SessionItemViewModel session, string action)
     {
-        var current = session.IsCurrent ? " To jest sesja, w której działa BetterRDP." : "";
-        return $"{session.UserName}, id {session.SessionId}. {action}{current}";
+        return session.IsCurrent
+            ? L.Format(
+                "sessions.confirm.current",
+                ("user", session.UserName),
+                ("id", session.SessionId),
+                ("action", action))
+            : L.Format(
+                "sessions.confirm.summary",
+                ("user", session.UserName),
+                ("id", session.SessionId),
+                ("action", action));
     }
 
     private void EnsureTimer()

@@ -30,5 +30,7 @@ public sealed record EngineStatus(
     /// <summary>True when ServiceDll matches the captured pre-engine Windows state (or stock termsrv).</summary>
     bool WindowsStateRestored = false,
     EngineCollisionReport? Collision = null,
-    /// <summary>SHA-256 / Authenticode summary for the Silnik page.</summary>
-    string? Integrity = null);
+    /// <summary>SHA-256 / Authenticode summary for the engine page.</summary>
+    string? Integrity = null,
+    /// <summary>Stable reason for unsupported builds. Not localized.</summary>
+    string? ReasonCode = null);

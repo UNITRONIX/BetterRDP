@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:BetterRDP.Core.Models"
     xmlns:vm="using:BetterRDP.HostApp.ViewModels"
+    xmlns:loc="using:BetterRDP.HostApp.Localization"
     Background="Transparent">
     <Grid Padding="28,8,28,24" RowSpacing="16">
         <Grid.RowDefinitions>
@@ -15,7 +16,7 @@
 
         <Grid>
             <StackPanel>
-                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Użytkownicy" />
+                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="{loc:T Key=users.page.title}" />
                 <TextBlock Margin="0,4,0,0" Opacity="0.7" Text="{x:Bind ViewModel.GroupName, Mode=OneWay}" />
             </StackPanel>
             <StackPanel
@@ -29,7 +30,7 @@
                     IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                        <TextBlock Text="Odśwież" />
+                        <TextBlock Text="{loc:T Key=common.refresh}" />
                     </StackPanel>
                 </Button>
                 <Button
@@ -39,7 +40,7 @@
                     Style="{ThemeResource AccentButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="14" Glyph="&#xE710;" />
-                        <TextBlock Text="Dodaj użytkownika" />
+                        <TextBlock Text="{loc:T Key=users.page.add}" />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -62,30 +63,25 @@
                 Message="{x:Bind ViewModel.PendingGrantRetryLabel, Mode=OneWay}"
                 Severity="Warning">
                 <InfoBar.ActionButton>
-                    <Button Click="RetryGrant_Click" Content="Ponów dodanie do grupy" />
+                    <Button Click="RetryGrant_Click" Content="{loc:T Key=users.retry.action}" />
                 </InfoBar.ActionButton>
             </InfoBar>
             <InfoBar
                 IsClosable="False"
                 IsOpen="{x:Bind ViewModel.NeedsElevation, Mode=OneWay}"
-                Message="Uruchom BetterRDP jako administrator, aby tworzyć konta i zmieniać role."
+                Message="{loc:T Key=users.page.elevation}"
                 Severity="Warning" />
             <InfoBar
                 IsClosable="False"
-                IsOpen="{x:Bind ViewModel.NeedsOperator, Mode=OneWay}"
-                Message="Tryb podglądu — odblokuj operatora na pasku tytułu, aby dodawać konta i zapisywać zmiany."
-                Severity="Informational" />
-            <InfoBar
-                IsClosable="False"
                 IsOpen="{x:Bind ViewModel.IsDomainSelection, Mode=OneWay}"
-                Message="Konto domenowe — BetterRDP zarządza tylko członkostwem w lokalnej grupie RDP. Hasło i status konta są po stronie AD."
+                Message="{loc:T Key=users.page.domain}"
                 Severity="Informational" />
         </StackPanel>
 
         <TextBox
             Grid.Row="2"
-            Header="Szukaj"
-            PlaceholderText="Nazwa konta, DOMENA\konto lub rola"
+            Header="{loc:T Key=users.search.header}"
+            PlaceholderText="{loc:T Key=users.search.placeholder}"
             Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
             IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}" />
 
@@ -203,7 +199,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <TextBlock FontWeight="SemiBold" Text="Edycja konta" />
+                        <TextBlock FontWeight="SemiBold" Text="{loc:T Key=users.page.edit}" />
                         <TextBlock
                             Opacity="0.8"
                             Text="{x:Bind ViewModel.SelectedUser.StatusHint, Mode=OneWay}"
@@ -215,20 +211,20 @@
                             Visibility="{x:Bind ViewModel.SelectedUser.HasWarnings, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
 
                         <ToggleSwitch
-                            Header="Konto włączone"
+                            Header="{loc:T Key=users.page.enabled}"
                             IsEnabled="{x:Bind ViewModel.CanEditLocalState, Mode=OneWay}"
                             IsOn="{x:Bind ViewModel.DraftEnabled, Mode=TwoWay}"
-                            OffContent="Wyłączone"
-                            OnContent="Włączone" />
+                            OffContent="{loc:T Key=common.off}"
+                            OnContent="{loc:T Key=common.on}" />
                         <ToggleSwitch
-                            Header="Hasło nigdy nie wygasa"
+                            Header="{loc:T Key=users.page.never}"
                             IsEnabled="{x:Bind ViewModel.CanEditLocalState, Mode=OneWay}"
                             IsOn="{x:Bind ViewModel.DraftPasswordNeverExpires, Mode=TwoWay}"
-                            OffContent="Według polityki"
-                            OnContent="Nigdy nie wygasa" />
+                            OffContent="{loc:T Key=users.page.policy}"
+                            OnContent="{loc:T Key=users.page.neveron}" />
 
                         <ComboBox
-                            Header="Poziom uprawnień"
+                            Header="{loc:T Key=users.field.access}"
                             HorizontalAlignment="Stretch"
                             DisplayMemberPath="Label"
                             IsEnabled="{x:Bind ViewModel.CanChangeSelectedAccessLevel, Mode=OneWay}"
@@ -242,18 +238,18 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button
                                 Click="SaveRole_Click"
-                                Content="Zapisz zmiany"
+                                Content="{loc:T Key=users.page.save}"
                                 IsEnabled="{x:Bind ViewModel.CanSaveChanges, Mode=OneWay}"
                                 Style="{ThemeResource AccentButtonStyle}" />
                             <Button
                                 Click="SetPassword_Click"
-                                Content="Zmień hasło…"
+                                Content="{loc:T Key=users.page.password}"
                                 IsEnabled="{x:Bind ViewModel.CanManageSelectedPassword, Mode=OneWay}" />
                         </StackPanel>
                         <Button
                             HorizontalAlignment="Left"
                             Click="Remove_Click"
-                            Content="Usuń z grupy RDP…"
+                            Content="{loc:T Key=users.page.remove}"
                             IsEnabled="{x:Bind ViewModel.CanEditSelection, Mode=OneWay}" />
                     </StackPanel>
                 </ScrollViewer>
@@ -265,7 +261,7 @@
                 Visibility="{x:Bind ViewModel.HasNoSelection, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock
                     Opacity="0.7"
-                    Text="Wybierz konto z listy, aby zobaczyć szczegóły, zmienić rolę lub hasło."
+                    Text="{loc:T Key=users.page.noselection}"
                     TextWrapping="Wrap" />
             </Border>
         </Grid>

@@ -23,12 +23,13 @@ public partial class SessionsViewModel : ObservableObject
         _settings = settings;
         _log = log;
         _operator = operatorSession;
+        L.Current.LanguageChanged += (_, _) => _ = RefreshAsync();
     }
 
     public ObservableCollection<SessionItemViewModel> Sessions { get; } = [];
 
     [ObservableProperty]
-    private string subtitle = "Odczyt sesji…";
+    private string subtitle = L.Get("sessions.loading");
 
     [ObservableProperty]
     private string? errorMessage;
@@ -56,7 +57,10 @@ public partial class SessionsViewModel : ObservableObject
 
             ErrorMessage = null;
             IsEmpty = Sessions.Count == 0;
-            Subtitle = $"{Environment.MachineName} · {Sessions.Count} {SessionWord(Sessions.Count)}";
+            Subtitle = L.Format(
+                "sessions.subtitle",
+                ("machine", Environment.MachineName),
+                ("count", Sessions.Count));
         }
         catch (Exception exception)
         {
@@ -104,21 +108,5 @@ public partial class SessionsViewModel : ObservableObject
     {
         _log.Error(nameof(SessionsViewModel), exception.Message, exception);
         ErrorMessage = exception.Message;
-    }
-
-    private static string SessionWord(int count)
-    {
-        var tens = count % 100;
-        if (tens is >= 12 and <= 14)
-        {
-            return "sesji";
-        }
-
-        return (count % 10) switch
-        {
-            1 => "sesja",
-            >= 2 and <= 4 => "sesje",
-            _ => "sesji"
-        };
     }
 }

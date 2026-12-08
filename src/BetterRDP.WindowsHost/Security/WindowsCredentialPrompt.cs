@@ -1,30 +1,31 @@
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using BetterRDP.Core;
 
 namespace BetterRDP.WindowsHost.Security;
 
 /// <summary>Win32 CredUI prompt that verifies a local Administrators membership.</summary>
 internal static class WindowsCredentialPrompt
 {
-    public static bool TryAuthenticateAdministrator(IntPtr ownerHwnd, out string? errorMessage)
+    public static bool TryAuthenticateAdministrator(IntPtr ownerHwnd, out string? errorMessage, out string? errorCode)
     {
         errorMessage = null;
+        errorCode = null;
         var uiInfo = new CredUiInfo
         {
             Size = Marshal.SizeOf<CredUiInfo>(),
             Parent = ownerHwnd,
-            MessageText =
-                "Podaj hasło konta z grupy Administratorzy (hasło Windows, nie PIN Windows Hello), "
-                + "aby odblokować tryb operatora BetterRDP.",
-            CaptionText = "BetterRDP — tryb operatora"
+            MessageText = L.Get("security.prompt.message"),
+            CaptionText = L.Get("security.prompt.caption")
         };
 
         uint authPackage = 0;
         var outAuthBuffer = IntPtr.Zero;
         uint outAuthBufferSize = 0;
         var save = false;
-        // Avoid CREDUIWIN_SECURE_PROMPT — it can confuse local SAM logons on some builds.
-        var flags = CredUiWinGeneric | CredUiWinCheckbox;
+        // CREDUIWIN_GENERIC alone — ENUMERATE_ADMINS with GENERIC returns ERROR_INVALID_PARAMETER (87).
+        // Avoid CREDUIWIN_SECURE_PROMPT (SAM issues) and CREDUIWIN_CHECKBOX (save-password UX).
+        var flags = CredUiWinGeneric;
 
         var prompt = CredUIPromptForWindowsCredentials(
             ref uiInfo,
@@ -41,11 +42,11 @@ internal static class WindowsCredentialPrompt
         {
             if (prompt == ErrorCancelled)
             {
-                errorMessage = "Anulowano odblokowanie trybu operatora.";
+                errorMessage = L.Get("security.prompt.cancelled");
                 return false;
             }
 
-            errorMessage = $"Nie udało się otworzyć monitu poświadczeń (kod {prompt}).";
+            errorMessage = L.Format("security.prompt.failed", ("status", prompt));
             return false;
         }
 
@@ -69,7 +70,7 @@ internal static class WindowsCredentialPrompt
                     passwordBuffer,
                     ref passwordLen))
             {
-                errorMessage = "Nie udało się odczytać poświadczeń.";
+                errorMessage = L.Get("security.prompt.unpack");
                 return false;
             }
 
@@ -79,15 +80,16 @@ internal static class WindowsCredentialPrompt
 
             if (string.IsNullOrWhiteSpace(user))
             {
-                errorMessage = "Podaj nazwę konta administratora.";
+                errorMessage = L.Get("security.prompt.account");
                 return false;
             }
 
             NormalizeAccount(ref user, ref domain);
 
-            if (!TryLogonAdministrator(user, domain, password, out var token, out var logonError))
+            if (!TryLogonAdministrator(user, domain, password, out var token, out var logonError, out var logonCode))
             {
                 errorMessage = logonError;
+                errorCode = logonCode;
                 return false;
             }
 
@@ -97,7 +99,7 @@ internal static class WindowsCredentialPrompt
                 var principal = new WindowsPrincipal(identity);
                 if (!principal.IsInRole(WindowsBuiltInRole.Administrator))
                 {
-                    errorMessage = "Konto nie należy do lokalnych Administratorów.";
+                    errorMessage = L.Get("security.prompt.notadmin");
                     return false;
                 }
 
@@ -153,10 +155,12 @@ internal static class WindowsCredentialPrompt
         string domain,
         string password,
         out IntPtr token,
-        out string errorMessage)
+        out string errorMessage,
+        out string? errorCode)
     {
         token = IntPtr.Zero;
         errorMessage = string.Empty;
+        errorCode = null;
 
         // Prefer NETWORK for password verification; fall back to INTERACTIVE.
         // Empty domain → "." (local SAM), which LogonUser expects for local accounts.
@@ -182,17 +186,31 @@ internal static class WindowsCredentialPrompt
             lastError = Marshal.GetLastWin32Error();
         }
 
-        errorMessage = lastError switch
+        switch (lastError)
         {
-            1326 => "Nieprawidłowa nazwa użytkownika lub hasło. Użyj hasła Windows (nie PIN) konta z grupy Administratorzy, np. bieżącego użytkownika konsoli.",
-            1327 => "Konto jest zablokowane lub wyłączone.",
-            1330 => "Hasło konta wygasło. Zmień hasło w Windows, potem spróbuj ponownie.",
-            1385 => "Konto nie ma prawa logowania w ten sposób. Spróbuj innego konta lokalnego Administratora.",
+            case 1326:
+                errorMessage = L.Get("security.logon.badpassword");
+                break;
+            case 1327:
+                errorMessage = L.Get("security.logon.locked");
+                break;
+            case 1330:
+                errorMessage = L.Get("security.logon.expired");
+                errorCode = HostErrorCodes.PasswordExpired;
+                break;
+            case 1385:
+                errorMessage = L.Get("security.logon.denied");
+                break;
             // ERROR_PASSWORD_MUST_CHANGE
-            1909 => "Hasło konta musi zostać zmienione (Windows: „użytkownik musi zmienić hasło”). "
-                + "Zmień hasło albo odblokuj operatorem przez potwierdzenie w aplikacji (proces już działa jako administrator).",
-            _ => $"Logowanie nie powiodło się (Win32 {lastError})."
-        };
+            case 1909:
+                errorMessage = L.Get("security.logon.mustchange");
+                errorCode = HostErrorCodes.PasswordMustChange;
+                break;
+            default:
+                errorMessage = L.Format("security.logon.failed", ("status", lastError));
+                break;
+        }
+
         return false;
     }
 
@@ -221,7 +239,6 @@ internal static class WindowsCredentialPrompt
     private const int CredMaxDomainLength = 256;
     private const int CredMaxPasswordLength = 256;
     private const uint CredUiWinGeneric = 0x1;
-    private const uint CredUiWinCheckbox = 0x2;
     private const int LogonInteractive = 2;
     private const int LogonNetwork = 3;
     private const int ProviderDefault = 0;

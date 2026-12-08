@@ -1,8 +1,10 @@
 ; BetterRDP host installer (Inno Setup 6+)
 ; Build: powershell -File scripts\build-installer.ps1
 
+; Version is injected by scripts/build-installer.ps1 (/DMyAppVersion=...) from the VERSION file.
+; Do not bump this fallback locally — GitHub Release owns version numbers.
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.3"
+  #define MyAppVersion "0.0.0"
 #endif
 
 #define MyAppName "BetterRDP"
@@ -62,7 +64,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "Uruchom BetterRDP przy logowaniu użytkownika"; GroupDescription: "Autostart:"; Flags: checkedonce
+Name: "autostart"; Description: "Uruchom usługę BetterRDP przy starcie systemu"; GroupDescription: "Autostart:"; Flags: checkedonce
 
 [Files]
 Source: "{#HostPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.lnk"
@@ -75,10 +77,9 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-; Same value name as RegistryStartupRegistration so Settings sees installer autostart.
+; Older builds started the GUI from this per-user Run value and prompted for UAC at logon.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
-    ValueType: string; ValueName: "BetterRDP"; ValueData: """{app}\{#MyAppExeName}"""; \
-    Flags: uninsdeletevalue; Tasks: autostart
+    ValueName: "BetterRDP"; Flags: deletevalue uninsdeletevalue
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent shellexec
@@ -95,6 +96,7 @@ const
 
 var
   KillResultCode: Integer;
+  EngineWasLinked: Boolean;
 
 function IsOurServiceDll(const Path: String): Boolean;
 var
@@ -102,6 +104,40 @@ var
 begin
   Leaf := ExtractFileName(Trim(Path));
   Result := SameText(Leaf, OurEngineDllLeaf);
+end;
+
+function QueryCurrentServiceDll: String;
+begin
+  Result := '';
+  RegQueryStringValue(HKLM, TermServiceParametersKey, 'ServiceDll', Result);
+end;
+
+procedure RestartTermService;
+var
+  ResultCode: Integer;
+begin
+  Exec('net.exe', 'stop TermService /y', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('net.exe', 'start TermService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if ResultCode <> 0 then
+    Log('Warning: TermService start returned exit code ' + IntToStr(ResultCode))
+  else
+    Log('TermService restart completed (start exit 0).');
+end;
+
+{ Soften Engine\ ACLs so elevated Setup can replace files hardened by a prior install. }
+procedure RelaxEngineAcls;
+var
+  EngineDir: String;
+  ResultCode: Integer;
+begin
+  EngineDir := ExpandConstant('{app}\Engine');
+  if not DirExists(EngineDir) then
+    Exit;
+  Exec(
+    ExpandConstant('{sys}\icacls.exe'),
+    '"' + EngineDir + '" /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Log('icacls grant Administrators on Engine exit ' + IntToStr(ResultCode));
 end;
 
 function JsonExtractString(const Json, PropName: String): String;
@@ -133,7 +169,6 @@ procedure RestoreTermServiceFromUninstall;
 var
   CurrentDll, RestorePath, StatePath, Kind: String;
   StateJson: AnsiString;
-  ResultCode: Integer;
 begin
   if not RegQueryStringValue(HKLM, TermServiceParametersKey, 'ServiceDll', CurrentDll) then
     Exit;
@@ -161,25 +196,113 @@ begin
   else
     RegWriteExpandStringValue(HKLM, TermServiceParametersKey, 'ServiceDll', RestorePath);
 
-  { Restart TermService so the stock ServiceDll is loaded before files are removed. }
-  Exec('net.exe', 'stop TermService /y', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('net.exe', 'start TermService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  { Restart TermService so the stock ServiceDll is loaded before files are removed/replaced. }
+  RestartTermService;
+end;
+
+procedure RelinkEngineServiceDll;
+var
+  DllPath: String;
+begin
+  DllPath := ExpandConstant('{app}\Engine\' + OurEngineDllLeaf);
+  if not FileExists(DllPath) then
+  begin
+    Log('Skip ServiceDll re-link — engine DLL missing after install.');
+    Exit;
+  end;
+
+  RegWriteExpandStringValue(HKLM, TermServiceParametersKey, 'ServiceDll', DllPath);
+  Log('ServiceDll re-linked to ' + DllPath);
+  RestartTermService;
+end;
+
+procedure RunSc(const Args: String);
+var
+  ResultCode: Integer;
+begin
+  if not Exec(ExpandConstant('{sys}\sc.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log('sc.exe did not start: ' + Args)
+  else if ResultCode <> 0 then
+    Log('sc.exe ' + Args + ' exit ' + IntToStr(ResultCode));
+end;
+
+procedure StopBackgroundService;
+begin
+  RunSc('stop BetterRDP');
+  Exec('taskkill.exe', '/IM BetterRDP.Service.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+end;
+
+procedure InstallBackgroundService;
+var
+  BinPath: String;
+  ResultCode: Integer;
+begin
+  RunSc('stop BetterRDP');
+  Sleep(400);
+  RunSc('delete BetterRDP');
+  Sleep(400);
+  if not WizardIsTaskSelected('autostart') then
+    Exit;
+
+  BinPath := ExpandConstant('{app}\BetterRDP.Service.exe');
+  if not Exec(
+    ExpandConstant('{sys}\sc.exe'),
+    'create BetterRDP binPath= "' + BinPath + '" start= auto DisplayName= "BetterRDP" obj= LocalSystem',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Log('sc create did not start');
+    Exit;
+  end;
   if ResultCode <> 0 then
-    Log('Warning: TermService start returned exit code ' + IntToStr(ResultCode))
-  else
-    Log('TermService restore completed (start exit 0).');
+  begin
+    Log('sc create exit ' + IntToStr(ResultCode));
+    Exit;
+  end;
+
+  RunSc('description BetterRDP "Utrzymuje nasłuch pulpitu zdalnego BetterRDP przed zalogowaniem."');
+  RunSc('start BetterRDP');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    InstallBackgroundService;
+    { Upgrade path: engine was linked before PrepareToInstall unlocked the DLL. }
+    if EngineWasLinked then
+      RelinkEngineServiceDll;
+  end;
 end;
 
 function InitializeUninstall(): Boolean;
 begin
-  { Stop the elevated host before removing files / restoring TermService. }
+  { Stop the elevated host and the background service before removing files. }
   Exec('taskkill.exe', '/IM BetterRDP.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+  StopBackgroundService;
+  RunSc('delete BetterRDP');
   RestoreTermServiceFromUninstall;
   Result := True;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  CurrentDll: String;
 begin
+  NeedsRestart := False;
+  EngineWasLinked := False;
   Exec('taskkill.exe', '/IM BetterRDP.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+  StopBackgroundService;
+
+  { TermService keeps BetterRDP.SessionEngine.dll mapped while ServiceDll points at it.
+    DeleteFile then fails with ERROR_ACCESS_DENIED (5) during upgrade — not a missing UAC grant. }
+  CurrentDll := QueryCurrentServiceDll;
+  if IsOurServiceDll(CurrentDll) then
+  begin
+    EngineWasLinked := True;
+    Log('Engine ServiceDll linked — restoring stock termsrv to unlock ' + OurEngineDllLeaf);
+    RestoreTermServiceFromUninstall;
+  end;
+
+  RelaxEngineAcls;
   Result := '';
 end;

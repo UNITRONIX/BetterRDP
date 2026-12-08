@@ -25,7 +25,7 @@ public static class WindowsHostServiceCollectionExtensions
         services.AddSingleton<ISessionHostEngine, SessionHostEngine>();
         services.AddSingleton<IRdpUserDirectory, RemoteDesktopUsersDirectory>();
         services.AddSingleton<IAppSettingsStore, JsonAppSettingsStore>();
-        services.AddSingleton<IStartupRegistration, RegistryStartupRegistration>();
+        services.AddSingleton<IStartupRegistration, ServiceStartupRegistration>();
         services.AddSingleton<IRdpListenerConfig, RegistryRdpListenerConfig>();
         return services;
     }

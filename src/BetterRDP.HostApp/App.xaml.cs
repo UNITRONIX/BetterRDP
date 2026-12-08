@@ -1,7 +1,9 @@
+using BetterRDP.Core.Localization;
 using BetterRDP.Core.Services;
 using BetterRDP.HostApp.Services;
 using BetterRDP.HostApp.ViewModels;
 using BetterRDP.WindowsHost;
+using BetterRDP.WindowsHost.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 
@@ -23,7 +25,15 @@ public partial class App : Application
         UnhandledException += OnUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
-        Services.GetRequiredService<IAppLog>().Info(nameof(App), "Aplikacja startuje.");
+        Services.GetRequiredService<IAppLog>().Info(nameof(App), L.Get("app.starting"));
+        try
+        {
+            Services.GetRequiredService<IStartupRegistration>().RemoveLegacyUserLoginEntry();
+        }
+        catch (Exception exception)
+        {
+            Services.GetRequiredService<IAppLog>().Warning(nameof(App), exception.Message);
+        }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -52,7 +62,12 @@ public partial class App : Application
 
     private static ServiceProvider ConfigureServices()
     {
+        var catalog = LanguageCatalog.Load(LanguageCatalog.DefaultDirectory);
+        catalog.SetLanguage(new JsonAppSettingsStore().Load().Language);
+        L.Current = catalog;
+
         var services = new ServiceCollection();
+        services.AddSingleton<ILocalizer>(catalog);
         services.AddBetterRdpWindowsHost();
         services.AddSingleton<IThemeApplier, ThemeApplier>();
         services.AddSingleton<ITrayNotifier, TrayNotifier>();

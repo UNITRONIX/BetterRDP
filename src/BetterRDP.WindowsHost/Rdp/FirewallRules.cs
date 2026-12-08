@@ -69,11 +69,11 @@ internal static class FirewallRules
     {
         if (port is < 1 or > 65535)
         {
-            throw new HostOperationException("Port musi być w zakresie 1-65535.");
+            throw new HostOperationException(L.Get("rdp.port.range"));
         }
 
         var policy = OpenPolicy()
-            ?? throw new HostOperationException("Nie udało się otworzyć zasad zapory Windows.");
+            ?? throw new HostOperationException(L.Get("rdp.firewall.openfailed"));
 
         try
         {
@@ -89,11 +89,11 @@ internal static class FirewallRules
             }
 
             var ruleType = Type.GetTypeFromProgID("HNetCfg.FwRule")
-                ?? throw new HostOperationException("Brak typu HNetCfg.FwRule.");
+                ?? throw new HostOperationException(L.Get("rdp.firewall.missingtype"));
             dynamic rule = Activator.CreateInstance(ruleType)
-                ?? throw new HostOperationException("Nie udało się utworzyć reguły zapory.");
+                ?? throw new HostOperationException(L.Get("rdp.firewall.createfailed"));
             rule.Name = BetterRdpRuleName;
-            rule.Description = "Inbound TCP allow for the BetterRDP listener port.";
+            rule.Description = L.Get("rdp.firewall.description");
             rule.Protocol = TcpProtocol;
             rule.Direction = Inbound;
             rule.Action = Allow;
@@ -109,7 +109,7 @@ internal static class FirewallRules
         catch (Exception exception)
         {
             throw new HostOperationException(
-                $"Nie udało się zapewnić reguły zapory dla portu {port}.",
+                L.Format("rdp.firewall.ensurefailed", ("port", port)),
                 exception);
         }
     }

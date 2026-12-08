@@ -36,7 +36,9 @@ public static class EngineHardening
         var report = InspectDirectory(payloadDirectory);
         if (!File.Exists(report.DllPath) || !File.Exists(report.IniPath))
         {
-            throw new HostOperationException("Niekompletny payload silnika (DLL/INI).");
+            throw new HostOperationException(
+                L.Get("engine.payload.incomplete"),
+                HostErrorCodes.EnginePayload);
         }
 
         DiskPatchGuard.EnsureNotTermsrvOnDisk(report.DllPath, "deploy");
@@ -54,7 +56,7 @@ public static class EngineHardening
             }
             else
             {
-                throw new HostOperationException(report.Hash.Detail);
+                throw new HostOperationException(report.Hash.Detail, HostErrorCodes.EnginePayload);
             }
         }
 
@@ -69,20 +71,22 @@ public static class EngineHardening
             if (report.Signature is null)
             {
                 throw new HostOperationException(
-                    "Wymagany zaufany podpis Authenticode dla BetterRDP.SessionEngine.dll. Brak wyniku weryfikacji.");
+                    L.Get("engine.signature.missing"),
+                    HostErrorCodes.EnginePayload);
             }
 
             if (report.Signature.Revocation == AuthenticodeRevocation.Revoked)
             {
                 throw new HostOperationException(
-                    "Odrzucono silnik: certyfikat Authenticode został odwołany. " + report.Signature.Detail);
+                    L.Format("engine.signature.revoked", ("detail", report.Signature.Detail)),
+                    HostErrorCodes.EnginePayload);
             }
 
             if (!report.Signature.Trusted)
             {
                 throw new HostOperationException(
-                    "Wymagany zaufany podpis Authenticode dla BetterRDP.SessionEngine.dll. "
-                    + report.Signature.Detail);
+                    L.Format("engine.signature.untrusted", ("detail", report.Signature.Detail)),
+                    HostErrorCodes.EnginePayload);
             }
 
             var requireRevocation = string.Equals(
@@ -92,8 +96,8 @@ public static class EngineHardening
             if (requireRevocation && report.Signature.Revocation == AuthenticodeRevocation.CheckUnavailable)
             {
                 throw new HostOperationException(
-                    "Wymagane sprawdzenie odwołania certyfikatu, ale weryfikacja CRL/OCSP jest niedostępna (tryb offline). "
-                    + report.Signature.Detail);
+                    L.Format("engine.signature.revocation", ("detail", report.Signature.Detail)),
+                    HostErrorCodes.EnginePayload);
             }
         }
     }
@@ -102,27 +106,27 @@ public static class EngineHardening
     {
         if (report is null)
         {
-            return "Brak plików silnika";
+            return L.Get("engine.files.none");
         }
 
         var hash = report.Hash.State switch
         {
-            EngineIntegrityState.Trusted => "SHA-256 OK",
-            EngineIntegrityState.MissingManifest => "brak manifestu",
-            EngineIntegrityState.Mismatch => "SHA-256 MISMATCH",
-            EngineIntegrityState.Invalid => "manifest błędny",
-            _ => "SHA-256 ?"
+            EngineIntegrityState.Trusted => L.Get("engine.summary.hash.ok"),
+            EngineIntegrityState.MissingManifest => L.Get("engine.summary.hash.nomanifest"),
+            EngineIntegrityState.Mismatch => L.Get("engine.summary.hash.mismatch"),
+            EngineIntegrityState.Invalid => L.Get("engine.summary.hash.invalid"),
+            _ => L.Get("engine.summary.hash.unknown")
         };
 
         var sig = report.Signature is null
-            ? "podpis: brak DLL"
+            ? L.Get("engine.summary.sig.nodll")
             : report.Signature.Trusted
                 ? report.Signature.Revocation == AuthenticodeRevocation.CheckUnavailable
-                    ? "Authenticode OK (revocation niedostępne)"
-                    : "Authenticode OK"
+                    ? L.Get("engine.summary.sig.okoffline")
+                    : L.Get("engine.summary.sig.ok")
                 : report.Signature.Revocation == AuthenticodeRevocation.Revoked
-                    ? "Authenticode odwołany"
-                    : "Authenticode brak/niezaufany";
+                    ? L.Get("engine.summary.sig.revoked")
+                    : L.Get("engine.summary.sig.untrusted");
 
         return $"{hash} · {sig}";
     }
@@ -135,8 +139,7 @@ public static class EngineHardening
         {
             return (null, new EngineIntegrityVerdict(
                 EngineIntegrityState.MissingManifest,
-                "Brak engine.integrity.json — Deploy/Enable zablokowane. "
-                + $"Dla lokalnego buildu developerskiego ustaw {AllowDevEngineWithoutManifestEnv}=1."));
+                L.Format("engine.manifest.missing", ("name", AllowDevEngineWithoutManifestEnv))));
         }
 
         string json;
@@ -148,7 +151,7 @@ public static class EngineHardening
         {
             return (null, new EngineIntegrityVerdict(
                 EngineIntegrityState.Invalid,
-                $"Nie udało się odczytać engine.integrity.json: {exception.Message}"));
+                L.Format("engine.manifest.readfailed", ("detail", exception.Message))));
         }
 
         var manifest = EngineIntegrityManifest.TryParse(json);
@@ -156,7 +159,7 @@ public static class EngineHardening
         {
             return (null, new EngineIntegrityVerdict(
                 EngineIntegrityState.Invalid,
-                "Niepoprawny engine.integrity.json (nieczytelny lub pusty manifest)."));
+                L.Get("engine.manifest.invalid")));
         }
 
         return (manifest, manifest.VerifyDirectory(directory));

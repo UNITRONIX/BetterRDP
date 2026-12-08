@@ -18,6 +18,7 @@ public partial class ConnectionViewModel : ObservableObject
     private bool _termServiceRunning;
     private bool? _firewallAllowsPort;
     private bool _suppressNlaToggle;
+    private bool _hasDiagnostic;
 
     public ConnectionViewModel(
         IHostRdpStatus status,
@@ -32,6 +33,15 @@ public partial class ConnectionViewModel : ObservableObject
         _log = log;
         _operator = operatorSession;
         _operator.ModeChanged += (_, _) => NotifyCommandState();
+        L.Current.LanguageChanged += (_, _) =>
+        {
+            if (!_hasDiagnostic)
+            {
+                DiagnosticSummary = L.Get("connection.diagnostic.hint");
+            }
+
+            _ = RefreshAsync();
+        };
     }
 
     public ObservableCollection<string> Addresses { get; } = [];
@@ -64,7 +74,7 @@ public partial class ConnectionViewModel : ObservableObject
     private bool nlaRequired = true;
 
     [ObservableProperty]
-    private string diagnosticSummary = "Uruchom diagnostykę, aby sprawdzić port, nasłuch i zaporę.";
+    private string diagnosticSummary = L.Get("connection.diagnostic.hint");
 
     [ObservableProperty]
     private string? errorMessage;
@@ -121,62 +131,62 @@ public partial class ConnectionViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(AllowRefresh))]
-    public async Task RefreshAsync() => await RunBusy("Odświeżanie statusu…", async () =>
+    public async Task RefreshAsync() => await RunBusy(L.Get("connection.progress.refresh"), async () =>
     {
         await LoadStatusAsync();
         ErrorMessage = null;
-    });
+    }, requiresOperator: false);
 
     [RelayCommand(CanExecute = nameof(AllowEnableRemoteDesktop))]
-    public async Task EnableRemoteDesktopAsync() => await RunBusy("Włączanie Pulpitu zdalnego…", async () =>
+    public async Task EnableRemoteDesktopAsync() => await RunBusy(L.Get("connection.progress.enable"), async () =>
     {
         Notice = null;
         await _control.EnableRemoteDesktopAsync(CancellationToken.None);
         await LoadStatusAsync();
         ErrorMessage = null;
-        Notice = "Włączono Pulpit zdalny. Zapora bez zmian — użyj „Otwórz port w zaporze” jeśli trzeba.";
+        Notice = L.Get("connection.notice.enabled");
     });
 
     [RelayCommand(CanExecute = nameof(AllowDisableRemoteDesktop))]
-    public async Task DisableRemoteDesktopAsync() => await RunBusy("Wyłączanie Pulpitu zdalnego…", async () =>
+    public async Task DisableRemoteDesktopAsync() => await RunBusy(L.Get("connection.progress.disable"), async () =>
     {
         Notice = null;
         await _control.DisableRemoteDesktopAsync(CancellationToken.None);
         await LoadStatusAsync();
         ErrorMessage = null;
-        Notice = "Wyłączono Pulpit zdalny.";
+        Notice = L.Get("connection.notice.disabled");
     });
 
     [RelayCommand(CanExecute = nameof(AllowStartTermService))]
-    public async Task StartTermServiceAsync() => await RunBusy("Uruchamianie TermService…", async () =>
+    public async Task StartTermServiceAsync() => await RunBusy(L.Get("connection.progress.service"), async () =>
     {
         Notice = null;
         await _control.StartTermServiceAsync(CancellationToken.None);
         await LoadStatusAsync();
         ErrorMessage = null;
-        Notice = "Uruchomiono TermService.";
+        Notice = L.Get("connection.notice.service");
     });
 
     [RelayCommand(CanExecute = nameof(AllowOpenFirewall))]
-    public async Task OpenFirewallAsync() => await RunBusy("Aktualizacja reguły zapory…", async () =>
+    public async Task OpenFirewallAsync() => await RunBusy(L.Get("connection.progress.firewall"), async () =>
     {
         Notice = null;
         await _control.EnsureFirewallAllowsPortAsync(CancellationToken.None);
         await LoadStatusAsync();
         ErrorMessage = null;
-        Notice = $"Zapora zezwala na port {Port} (reguła BetterRDP).";
+        Notice = L.Format("connection.notice.firewall", ("port", Port));
     });
 
     [RelayCommand(CanExecute = nameof(AllowDiagnose))]
-    public async Task DiagnoseAsync() => await RunBusy("Diagnostyka portu…", async () =>
+    public async Task DiagnoseAsync() => await RunBusy(L.Get("connection.progress.diagnose"), async () =>
     {
         Notice = null;
         var diagnostic = await _control.DiagnoseAsync(CancellationToken.None);
         ApplyDiagnostic(diagnostic);
         await LoadStatusAsync();
         ErrorMessage = null;
-        Notice = "Diagnostyka zakończona.";
-    });
+        Notice = L.Get("connection.notice.diagnosed");
+    }, requiresOperator: false);
 
     public string BuildRdpFile() => _exporter.BuildRdpFile(RequireProfile());
 
@@ -192,13 +202,13 @@ public partial class ConnectionViewModel : ObservableObject
 
     private async Task ApplyNlaAsync(bool required)
     {
-        await RunBusy("Aktualizacja NLA…", async () =>
+        await RunBusy(L.Get("connection.progress.nla"), async () =>
         {
             Notice = null;
             await _control.SetNlaRequiredAsync(required, CancellationToken.None);
             await LoadStatusAsync();
             ErrorMessage = null;
-            Notice = required ? "Włączono wymaganie NLA." : "Wyłączono wymaganie NLA.";
+            Notice = required ? L.Get("connection.notice.nlaon") : L.Get("connection.notice.nlaoff");
         });
     }
 
@@ -213,16 +223,16 @@ public partial class ConnectionViewModel : ObservableObject
         _remoteDesktopEnabled = status.RemoteDesktopEnabled;
         _termServiceRunning = status.TermServiceRunning;
         _firewallAllowsPort = status.FirewallAllowsPort;
-        RemoteDesktopState = status.RemoteDesktopEnabled ? "Włączony" : "Wyłączony";
-        ServiceState = status.TermServiceRunning ? "Działa" : "Zatrzymana";
-        NlaState = status.NlaRequired ? "Wymagane" : "Wyłączone";
+        RemoteDesktopState = status.RemoteDesktopEnabled ? L.Get("common.enabled") : L.Get("common.disabled");
+        ServiceState = status.TermServiceRunning ? L.Get("connection.state.running") : L.Get("connection.state.stopped");
+        NlaState = status.NlaRequired ? L.Get("connection.nla.required") : L.Get("common.off");
         FirewallState = status.FirewallAllowsPort switch
         {
-            true => "Zezwala",
-            false => "Brak reguły",
-            _ => "Nieznany"
+            true => L.Get("connection.firewall.allow"),
+            false => L.Get("connection.firewall.missing"),
+            _ => L.Get("common.unknown")
         };
-        ListeningState = status.Listening ? "Nasłuchuje" : "Brak nasłuchu";
+        ListeningState = status.Listening ? L.Get("connection.listen.on") : L.Get("connection.listen.off");
         Port = status.Port;
         PortText = status.Port.ToString();
         _suppressNlaToggle = true;
@@ -241,21 +251,20 @@ public partial class ConnectionViewModel : ObservableObject
 
     private void ApplyDiagnostic(PortDiagnostic diagnostic)
     {
+        _hasDiagnostic = true;
         DiagnosticSummary = diagnostic.Summary;
         Port = diagnostic.Port;
         PortText = diagnostic.Port.ToString();
     }
 
-    private async Task RunBusy(string? progress, Func<Task> action)
+    private async Task RunBusy(string? progress, Func<Task> action, bool requiresOperator = true)
     {
         if (IsBusy)
         {
             return;
         }
 
-        var mutating = progress is not null
-            && !progress.StartsWith("Odświeżanie", StringComparison.Ordinal)
-            && !progress.StartsWith("Diagnostyka", StringComparison.Ordinal);
+        var mutating = progress is not null && requiresOperator;
         if (mutating)
         {
             _operator.EnsureOperator();
@@ -283,7 +292,7 @@ public partial class ConnectionViewModel : ObservableObject
             {
                 _log.Warning(
                     nameof(ConnectionViewModel),
-                    $"Nie udało się odświeżyć statusu po błędzie: {refreshException.Message}");
+                    L.Format("common.log.refreshfailed", ("detail", refreshException.Message)));
             }
         }
         finally
@@ -327,7 +336,7 @@ public partial class ConnectionViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(SelectedAddress))
         {
-            throw new InvalidOperationException("Wybierz adres połączenia.");
+            throw new InvalidOperationException(L.Get("connection.address.required"));
         }
 
         return new ConnectionProfile(SelectedAddress, Port);

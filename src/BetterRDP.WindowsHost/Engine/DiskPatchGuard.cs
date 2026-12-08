@@ -24,14 +24,14 @@ public static class DiskPatchGuard
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            throw new HostOperationException($"Nieprawidłowa ścieżka przy {operation}: {exception.Message}");
+            throw new HostOperationException(
+                L.Format("engine.disk.badpath", ("operation", operation), ("detail", exception.Message)));
         }
 
         if (string.Equals(candidate, termsrv, StringComparison.OrdinalIgnoreCase))
         {
             throw new HostOperationException(
-                $"Odmowa ({operation}): BetterRDP nigdy nie zapisuje ani nie podmienia System32\\termsrv.dll na dysku. " +
-                "Patch limitu sesji działa wyłącznie w pamięci procesu TermService.");
+                L.Format("engine.disk.neverwrites", ("operation", operation)));
         }
 
         var fileName = Path.GetFileName(candidate);
@@ -39,7 +39,7 @@ public static class DiskPatchGuard
             && IsUnderWindowsSystemDirectory(candidate))
         {
             throw new HostOperationException(
-                $"Odmowa ({operation}): niedozwolony zapis termsrv.dll w katalogu systemowym Windows.");
+                L.Format("engine.disk.system", ("operation", operation)));
         }
     }
 

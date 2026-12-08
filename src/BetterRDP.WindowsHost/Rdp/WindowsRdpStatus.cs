@@ -82,7 +82,7 @@ public sealed class WindowsRdpStatus : IHostRdpStatus
     {
         using var key = Registry.LocalMachine.OpenSubKey(keyPath, writable: true)
             ?? throw new HostOperationException(
-                $"Brak klucza rejestru {keyPath}. Uruchom BetterRDP jako administrator.");
+                L.Format("rdp.registry.missing", ("path", keyPath)));
         key.SetValue(name, value, RegistryValueKind.DWord);
     }
 

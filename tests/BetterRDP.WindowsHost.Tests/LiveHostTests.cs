@@ -66,7 +66,7 @@ public sealed class LiveHostTests
     public async Task Engine_session_limit_matches_linked_wrapper_capability()
     {
         var status = await new SessionHostEngine().GetStatusAsync(CancellationToken.None);
-        var expectLifted = status.Capability is EngineCapability.Ready or EngineCapability.Unsupported;
+        var expectLifted = status.Capability == EngineCapability.Ready;
         Assert.Equal(expectLifted, status.SessionLimitLifted);
         Assert.False(string.IsNullOrWhiteSpace(status.HealthDetail));
     }
@@ -124,7 +124,7 @@ public sealed class LiveHostTests
         var failure = await Assert.ThrowsAsync<HostOperationException>(
             () => directory.SetLocalPasswordAsync(@"CONTOSO\anna", "topsecret1!", CancellationToken.None));
 
-        Assert.Contains("konta lokalnego", failure.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("local account", failure.Message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("topsecret1!", failure.Message, StringComparison.Ordinal);
     }
 }

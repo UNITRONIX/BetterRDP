@@ -30,6 +30,11 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
 
             var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path)) ?? new AppSettings();
             settings.RefreshIntervalSeconds = Math.Clamp(settings.RefreshIntervalSeconds, 2, 120);
+            if (string.IsNullOrWhiteSpace(settings.Language))
+            {
+                settings.Language = "en";
+            }
+
             return settings;
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
@@ -42,6 +47,11 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
     {
         ArgumentNullException.ThrowIfNull(settings);
         settings.RefreshIntervalSeconds = Math.Clamp(settings.RefreshIntervalSeconds, 2, 120);
+        if (string.IsNullOrWhiteSpace(settings.Language))
+        {
+            settings.Language = "en";
+        }
+
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(directory))
         {

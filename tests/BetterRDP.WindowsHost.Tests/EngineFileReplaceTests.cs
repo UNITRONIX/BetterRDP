@@ -98,7 +98,7 @@ public sealed class EngineFileReplaceTests
         var ex = Assert.Throws<HostOperationException>(() =>
             EngineFileReplace.CopyIfChanged(source, dest, () => { /* still locked */ }));
 
-        Assert.Contains("nadal używany", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("still in use", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.NotNull(ex.InnerException);
     }
 

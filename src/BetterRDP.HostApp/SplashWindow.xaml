@@ -2,6 +2,7 @@
     x:Class="BetterRDP.HostApp.SplashWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:BetterRDP.HostApp.Localization"
     Title="BetterRDP">
     <Grid x:Name="Root" Background="#FF2C2C30" Opacity="0">
         <Border
@@ -30,14 +31,14 @@
                     HorizontalAlignment="Center"
                     FontSize="13"
                     Foreground="#FFD0D0D4"
-                    Text="Wersja —" />
+                    Text="{loc:T Key=splash.versionpending}" />
                 <TextBlock
                     x:Name="BuildText"
                     Margin="0,4,0,20"
                     HorizontalAlignment="Center"
                     FontSize="12"
                     Foreground="#FF8E8E93"
-                    Text="Build —" />
+                    Text="{loc:T Key=splash.buildpending}" />
 
                 <StackPanel
                     HorizontalAlignment="Center"
@@ -53,7 +54,7 @@
                         VerticalAlignment="Center"
                         FontSize="13"
                         Foreground="#FFB0B0B4"
-                        Text="Uruchamianie…" />
+                        Text="{loc:T Key=splash.starting}" />
                 </StackPanel>
             </StackPanel>
         </Border>

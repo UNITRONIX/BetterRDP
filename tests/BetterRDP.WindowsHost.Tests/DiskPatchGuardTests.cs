@@ -11,7 +11,7 @@ public sealed class DiskPatchGuardTests
         var termsrv = TermServiceDllConfig.DefaultTermsrvPath;
         var ex = Assert.Throws<HostOperationException>(() =>
             DiskPatchGuard.EnsureNotTermsrvOnDisk(termsrv, "test"));
-        Assert.Contains("nigdy nie zapisuje", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("never writes", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

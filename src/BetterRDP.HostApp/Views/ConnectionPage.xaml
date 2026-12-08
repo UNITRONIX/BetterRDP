@@ -3,15 +3,16 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:BetterRDP.HostApp.Controls"
+    xmlns:loc="using:BetterRDP.HostApp.Localization"
     Background="Transparent">
     <ScrollViewer>
         <StackPanel Padding="28,8,28,24" Spacing="16">
             <StackPanel>
-                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Połączenie" />
+                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="{loc:T Key=connection.title}" />
                 <TextBlock
                     Margin="0,4,0,0"
                     Opacity="0.7"
-                    Text="Klienci używają wbudowanego Pulpitu zdalnego. Nic nie instalują."
+                    Text="{loc:T Key=connection.intro}"
                     TextWrapping="Wrap" />
             </StackPanel>
             <InfoBar
@@ -24,11 +25,6 @@
                 IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
                 Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
                 Severity="Success" />
-            <InfoBar
-                IsClosable="False"
-                IsOpen="{x:Bind ViewModel.NeedsOperator, Mode=OneWay}"
-                Message="Tryb podglądu — odblokuj operatora, aby zmieniać Pulpit zdalny, NLA lub zaporę."
-                Severity="Warning" />
             <Grid ColumnSpacing="12" RowSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -39,74 +35,74 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <controls:StatusTile Title="Pulpit zdalny" Value="{x:Bind ViewModel.RemoteDesktopState, Mode=OneWay}" />
+                <controls:StatusTile Title="{loc:T Key=connection.tile.remote}" Value="{x:Bind ViewModel.RemoteDesktopState, Mode=OneWay}" />
                 <controls:StatusTile Grid.Column="1" Title="TermService" Value="{x:Bind ViewModel.ServiceState, Mode=OneWay}" />
                 <controls:StatusTile Grid.Column="2" Title="NLA" Value="{x:Bind ViewModel.NlaState, Mode=OneWay}" />
-                <controls:StatusTile Grid.Row="1" Title="Zapora" Value="{x:Bind ViewModel.FirewallState, Mode=OneWay}" />
-                <controls:StatusTile Grid.Row="1" Grid.Column="1" Title="Nasłuch" Value="{x:Bind ViewModel.ListeningState, Mode=OneWay}" />
-                <controls:StatusTile Grid.Row="1" Grid.Column="2" Title="Port" Value="{x:Bind ViewModel.PortText, Mode=OneWay}" />
+                <controls:StatusTile Grid.Row="1" Title="{loc:T Key=connection.tile.firewall}" Value="{x:Bind ViewModel.FirewallState, Mode=OneWay}" />
+                <controls:StatusTile Grid.Row="1" Grid.Column="1" Title="{loc:T Key=connection.tile.listening}" Value="{x:Bind ViewModel.ListeningState, Mode=OneWay}" />
+                <controls:StatusTile Grid.Row="1" Grid.Column="2" Title="{loc:T Key=connection.tile.port}" Value="{x:Bind ViewModel.PortText, Mode=OneWay}" />
             </Grid>
 
             <Border MaxWidth="720" HorizontalAlignment="Left" Style="{StaticResource HostCardStyle}">
                 <StackPanel Spacing="12">
-                    <TextBlock FontWeight="SemiBold" Text="Pulpit zdalny i zapora" />
+                    <TextBlock FontWeight="SemiBold" Text="{loc:T Key=connection.card.remote}" />
                     <TextBlock
                         Opacity="0.7"
-                        Text="Włącz tylko zezwala na połączenia RDP. Port w zaporze otwierasz osobno — także gdy reguła BetterRDP już istnieje, ale jest wyłączona."
+                        Text="{loc:T Key=connection.card.hint}"
                         TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button
                             Click="Enable_Click"
-                            Content="Włącz"
+                            Content="{loc:T Key=common.enable}"
                             IsEnabled="{x:Bind ViewModel.CanEnableRemoteDesktop, Mode=OneWay}"
                             Style="{ThemeResource AccentButtonStyle}" />
                         <Button
                             Click="Disable_Click"
-                            Content="Wyłącz"
+                            Content="{loc:T Key=common.disable}"
                             IsEnabled="{x:Bind ViewModel.CanDisableRemoteDesktop, Mode=OneWay}" />
                         <Button
                             Click="StartTermService_Click"
-                            Content="Uruchom TermService"
+                            Content="{loc:T Key=connection.action.startservice}"
                             IsEnabled="{x:Bind ViewModel.CanStartTermService, Mode=OneWay}" />
                         <Button
                             Click="Firewall_Click"
-                            Content="Otwórz port w zaporze"
+                            Content="{loc:T Key=connection.action.firewall}"
                             IsEnabled="{x:Bind ViewModel.CanOpenFirewall, Mode=OneWay}" />
                     </StackPanel>
                     <ToggleSwitch
-                        Header="Network Level Authentication (NLA)"
+                        Header="{loc:T Key=connection.nla.header}"
                         IsEnabled="{x:Bind ViewModel.CanToggleNla, Mode=OneWay}"
                         IsOn="{x:Bind ViewModel.NlaRequired, Mode=TwoWay}"
-                        OffContent="Wyłączone"
-                        OnContent="Wymagane" />
+                        OffContent="{loc:T Key=common.off}"
+                        OnContent="{loc:T Key=connection.nla.required}" />
                 </StackPanel>
             </Border>
 
             <Border MaxWidth="720" HorizontalAlignment="Left" Style="{StaticResource HostCardStyle}">
                 <StackPanel Spacing="12">
-                    <TextBlock FontWeight="SemiBold" Text="Diagnostyka portu" />
+                    <TextBlock FontWeight="SemiBold" Text="{loc:T Key=connection.diag.title}" />
                     <TextBlock
                         Text="{x:Bind ViewModel.DiagnosticSummary, Mode=OneWay}"
                         TextWrapping="Wrap" />
                     <Button
                         HorizontalAlignment="Left"
                         Click="Diagnose_Click"
-                        Content="Uruchom diagnostykę"
+                        Content="{loc:T Key=connection.diag.run}"
                         IsEnabled="{x:Bind ViewModel.CanDiagnose, Mode=OneWay}" />
                 </StackPanel>
             </Border>
 
             <ComboBox
-                Header="Adres w pliku połączenia"
+                Header="{loc:T Key=connection.address.header}"
                 HorizontalAlignment="Stretch"
                 ItemsSource="{x:Bind ViewModel.Addresses, Mode=OneWay}"
                 SelectedItem="{x:Bind ViewModel.SelectedAddress, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Click="Export_Click" Content="Eksportuj plik .rdp" Style="{ThemeResource AccentButtonStyle}" />
-                <Button Click="Copy_Click" Content="Kopiuj polecenie mstsc" />
+                <Button Click="Export_Click" Content="{loc:T Key=connection.action.export}" Style="{ThemeResource AccentButtonStyle}" />
+                <Button Click="Copy_Click" Content="{loc:T Key=connection.action.copy}" />
                 <Button
                     Click="Refresh_Click"
-                    Content="Odśwież"
+                    Content="{loc:T Key=common.refresh}"
                     IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}" />
             </StackPanel>
             <StackPanel
