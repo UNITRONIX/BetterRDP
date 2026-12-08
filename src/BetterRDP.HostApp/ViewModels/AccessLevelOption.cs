@@ -1,23 +1,44 @@
+using System.ComponentModel;
 using BetterRDP.Core.Models;
 
 namespace BetterRDP.HostApp.ViewModels;
 
-public sealed record AccessLevelOption(RdpAccessLevel Level, string Label, string Description)
+public sealed class AccessLevelOption : INotifyPropertyChanged
 {
-    public static IReadOnlyList<AccessLevelOption> All { get; } =
-    [
-        new(
-            RdpAccessLevel.User,
-            RdpUserStatus.RoleText(RdpAccessLevel.User),
-            RdpUserStatus.RoleDescription(RdpAccessLevel.User)),
-        new(
-            RdpAccessLevel.Administrator,
-            RdpUserStatus.RoleText(RdpAccessLevel.Administrator),
-            RdpUserStatus.RoleDescription(RdpAccessLevel.Administrator))
-    ];
+    private AccessLevelOption(RdpAccessLevel level) => Level = level;
+
+    public static IReadOnlyList<AccessLevelOption> All { get; } = CreateAll();
+
+    public RdpAccessLevel Level { get; }
+
+    public string Label => RdpUserStatus.RoleText(Level);
+
+    public string Description => RdpUserStatus.RoleDescription(Level);
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     public static AccessLevelOption From(RdpAccessLevel level)
         => All.First(option => option.Level == level);
 
     public override string ToString() => Label;
+
+    private static AccessLevelOption[] CreateAll()
+    {
+        var options = new[]
+        {
+            new AccessLevelOption(RdpAccessLevel.User),
+            new AccessLevelOption(RdpAccessLevel.Administrator)
+        };
+
+        L.Current.LanguageChanged += (_, _) =>
+        {
+            foreach (var option in options)
+            {
+                option.PropertyChanged?.Invoke(option, new PropertyChangedEventArgs(nameof(Label)));
+                option.PropertyChanged?.Invoke(option, new PropertyChangedEventArgs(nameof(Description)));
+            }
+        };
+
+        return options;
+    }
 }

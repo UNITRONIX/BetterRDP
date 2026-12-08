@@ -16,7 +16,7 @@ public sealed class EngineHardeningTests
         {
             Environment.SetEnvironmentVariable(EngineHardening.AllowDevEngineWithoutManifestEnv, null);
             var ex = Assert.Throws<HostOperationException>(() => EngineHardening.EnsureSafeToDeploy(dir));
-            Assert.Contains("engine.integrity.json", ex.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Integrity manifest is missing", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -52,7 +52,7 @@ public sealed class EngineHardeningTests
             Environment.SetEnvironmentVariable(EngineHardening.AllowDevEngineWithoutManifestEnv, null);
             File.WriteAllText(Path.Combine(dir, EngineIntegrityManifest.FileName), "{ not-json");
             var ex = Assert.Throws<HostOperationException>(() => EngineHardening.EnsureSafeToDeploy(dir));
-            Assert.Contains("Niepoprawny", ex.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Invalid", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -80,7 +80,7 @@ public sealed class EngineHardeningTests
             File.WriteAllText(Path.Combine(dir, EngineIntegrityManifest.FileName), manifest.ToJson());
 
             var ex = Assert.Throws<HostOperationException>(() => EngineHardening.EnsureSafeToDeploy(dir));
-            Assert.Contains("dokładnie", ex.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("exactly", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

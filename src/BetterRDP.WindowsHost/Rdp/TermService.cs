@@ -42,7 +42,9 @@ internal static class TermService
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
         {
-            throw new HostOperationException($"Nie udało się uruchomić usługi {ServiceName}.", exception);
+            throw new HostOperationException(
+                L.Format("rdp.service.startfailed", ("name", ServiceName)),
+                exception);
         }
     }
 
@@ -81,8 +83,19 @@ internal static class TermService
         }
 
         Stop(service);
-        service.Start();
-        service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(40));
+        try
+        {
+            service.Start();
+            service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(60));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+                                           or System.ServiceProcess.TimeoutException
+                                           or System.ComponentModel.Win32Exception)
+        {
+            throw new HostOperationException(
+                L.Format("rdp.service.starttimeout", ("name", ServiceName)),
+                exception);
+        }
 
         foreach (var dependent in dependents)
         {
@@ -95,12 +108,15 @@ internal static class TermService
                 }
 
                 dependent.Start();
-                dependent.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(40));
+                dependent.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(60));
             }
             catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException)
             {
                 throw new HostOperationException(
-                    $"Usługa {ServiceName} wystartowała, ale zależna usługa {dependent.ServiceName} nie wróciła.",
+                    L.Format(
+                        "rdp.service.dependentfailed",
+                        ("name", ServiceName),
+                        ("detail", dependent.ServiceName)),
                     exception);
             }
             finally
@@ -118,7 +134,7 @@ internal static class TermService
         }
         catch (InvalidOperationException exception)
         {
-            throw new HostOperationException("Nie znaleziono usługi TermService.", exception);
+            throw new HostOperationException(L.Get("rdp.service.notfound"), exception);
         }
     }
 
@@ -140,7 +156,9 @@ internal static class TermService
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
         {
-            throw new HostOperationException($"Nie udało się zatrzymać usługi {service.ServiceName}.", exception);
+            throw new HostOperationException(
+                L.Format("rdp.service.stopfailed", ("name", service.ServiceName)),
+                exception);
         }
     }
 }

@@ -13,21 +13,21 @@ public sealed class SessionItemViewModel
         UserName = FormatUser(session);
         ProtocolLabel = session.Protocol switch
         {
-            SessionProtocol.Console => "Konsola",
-            SessionProtocol.Rdp => "Pulpit zdalny",
-            _ => "Inna sesja"
+            SessionProtocol.Console => L.Get("sessions.protocol.console"),
+            SessionProtocol.Rdp => L.Get("sessions.protocol.rdp"),
+            _ => L.Get("sessions.protocol.other")
         };
         StateLabel = session.State switch
         {
-            SessionConnectState.Active => "Aktywna",
-            SessionConnectState.Connected => "Połączona",
-            SessionConnectState.ConnectQuery => "Łączenie",
-            SessionConnectState.Shadow => "Podgląd",
-            SessionConnectState.Disconnected => "Rozłączona",
-            SessionConnectState.Reset => "Reset",
-            SessionConnectState.Down => "Wyłączona",
-            SessionConnectState.Init => "Inicjalizacja",
-            _ => "Nieznany"
+            SessionConnectState.Active => L.Get("sessions.state.active"),
+            SessionConnectState.Connected => L.Get("sessions.state.connected"),
+            SessionConnectState.ConnectQuery => L.Get("sessions.state.connecting"),
+            SessionConnectState.Shadow => L.Get("sessions.state.shadow"),
+            SessionConnectState.Disconnected => L.Get("sessions.state.disconnected"),
+            SessionConnectState.Reset => L.Get("sessions.state.reset"),
+            SessionConnectState.Down => L.Get("sessions.state.down"),
+            SessionConnectState.Init => L.Get("sessions.state.init"),
+            _ => L.Get("common.unknown")
         };
         Detail = FormatDetail(session);
         CanDisconnect = session.Protocol == SessionProtocol.Rdp
@@ -59,7 +59,15 @@ public sealed class SessionItemViewModel
     {
         if (string.IsNullOrWhiteSpace(session.UserName))
         {
-            return "(brak użytkownika)";
+            if (session.Protocol == SessionProtocol.Rdp
+                && session.State is SessionConnectState.Connected
+                    or SessionConnectState.ConnectQuery
+                    or SessionConnectState.Init)
+            {
+                return L.Get("sessions.user.signing");
+            }
+
+            return L.Get("sessions.user.none");
         }
 
         if (string.IsNullOrWhiteSpace(session.Domain)
@@ -73,7 +81,7 @@ public sealed class SessionItemViewModel
 
     private static string FormatDetail(HostSession session)
     {
-        var parts = new List<string> { $"Id {session.SessionId}" };
+        var parts = new List<string> { L.Format("sessions.detail.id", ("id", session.SessionId)) };
         if (!string.IsNullOrWhiteSpace(session.ClientName))
         {
             parts.Add(session.ClientName);
@@ -85,7 +93,7 @@ public sealed class SessionItemViewModel
         }
         else if (session.Protocol == SessionProtocol.Console)
         {
-            parts.Add("lokalny pulpit");
+            parts.Add(L.Get("sessions.detail.local"));
         }
 
         return string.Join(" · ", parts);

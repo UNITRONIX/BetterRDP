@@ -30,24 +30,24 @@ public sealed partial class UsersPage : Page
 
         var userBox = new TextBox
         {
-            Header = "Nazwa konta",
-            PlaceholderText = "np. anna lub DOMENA\\konto"
+            Header = L.Get("users.field.account"),
+            PlaceholderText = L.Get("users.composer.exampleany")
         };
         var passwordBox = new PasswordBox
         {
-            Header = "Hasło",
+            Header = L.Get("users.field.password"),
             PasswordRevealMode = PasswordRevealMode.Hidden,
-            PlaceholderText = "Hasło nowego konta"
+            PlaceholderText = L.Get("users.composer.password")
         };
         var confirmBox = new PasswordBox
         {
-            Header = "Powtórz hasło",
+            Header = L.Get("users.field.confirm"),
             PasswordRevealMode = PasswordRevealMode.Hidden,
-            PlaceholderText = "Powtórz hasło"
+            PlaceholderText = L.Get("users.field.confirm")
         };
         var roleBox = new ComboBox
         {
-            Header = "Poziom uprawnień",
+            Header = L.Get("users.field.access"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemsSource = ViewModel.AccessLevels,
             DisplayMemberPath = nameof(AccessLevelOption.Label),
@@ -69,8 +69,8 @@ public sealed partial class UsersPage : Page
         };
 
         var modeButtons = new RadioButtons { MaxColumns = 2 };
-        modeButtons.Items.Add("Dodaj istniejące konto");
-        modeButtons.Items.Add("Utwórz nowe konto lokalne");
+        modeButtons.Items.Add(L.Get("users.composer.existing"));
+        modeButtons.Items.Add(L.Get("users.composer.createlocal"));
         modeButtons.SelectedIndex = 0;
 
         var createFields = new StackPanel { Spacing = 8, Visibility = Visibility.Collapsed };
@@ -86,10 +86,10 @@ public sealed partial class UsersPage : Page
 
         var dialog = new ContentDialog
         {
-            Title = "Dodaj użytkownika",
+            Title = L.Get("users.page.add"),
             Content = panel,
-            PrimaryButtonText = "Dodaj",
-            CloseButtonText = "Anuluj",
+            PrimaryButtonText = L.Get("users.composer.add"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = XamlRoot
         };
@@ -99,8 +99,12 @@ public sealed partial class UsersPage : Page
             ViewModel.AddModeIndex = modeButtons.SelectedIndex;
             var createMode = modeButtons.SelectedIndex == 1;
             createFields.Visibility = createMode ? Visibility.Visible : Visibility.Collapsed;
-            userBox.PlaceholderText = createMode ? "np. anna" : "np. anna lub DOMENA\\konto";
-            dialog.PrimaryButtonText = createMode ? "Utwórz użytkownika" : "Dodaj";
+            userBox.PlaceholderText = createMode
+                ? L.Get("users.composer.examplelocal")
+                : L.Get("users.composer.exampleany");
+            dialog.PrimaryButtonText = createMode
+                ? L.Get("users.composer.create")
+                : L.Get("users.composer.add");
         }
 
         modeButtons.SelectionChanged += (_, _) => SyncModeUi();
@@ -157,8 +161,8 @@ public sealed partial class UsersPage : Page
         }
 
         var confirmed = await ConfirmAsync(
-            "Usunąć z grupy Pulpitu zdalnego?",
-            $"{user.AccountName} straci prawo do logowania przez pulpit zdalny. Konto w systemie zostanie — nie zostanie usunięte.");
+            L.Get("users.remove.title"),
+            L.Format("users.remove.body", ("account", user.AccountName)));
         if (confirmed)
         {
             await ViewModel.RemoveAsync(user);
@@ -174,15 +178,15 @@ public sealed partial class UsersPage : Page
 
         var passwordBox = new PasswordBox
         {
-            Header = "Nowe hasło",
+            Header = L.Get("users.field.newpassword"),
             PasswordRevealMode = PasswordRevealMode.Hidden,
-            PlaceholderText = "Nowe hasło"
+            PlaceholderText = L.Get("users.field.newpassword")
         };
         var confirmationBox = new PasswordBox
         {
-            Header = "Powtórz hasło",
+            Header = L.Get("users.field.confirm"),
             PasswordRevealMode = PasswordRevealMode.Hidden,
-            PlaceholderText = "Powtórz hasło"
+            PlaceholderText = L.Get("users.field.confirm")
         };
 
         var panel = new StackPanel { Spacing = 8 };
@@ -191,10 +195,10 @@ public sealed partial class UsersPage : Page
 
         var dialog = new ContentDialog
         {
-            Title = $"Zmień hasło · {user.AccountName}",
+            Title = L.Format("users.password.title", ("account", user.AccountName)),
             Content = panel,
-            PrimaryButtonText = "Zmień hasło",
-            CloseButtonText = "Anuluj",
+            PrimaryButtonText = L.Get("users.password.change"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = XamlRoot
         };
@@ -215,8 +219,8 @@ public sealed partial class UsersPage : Page
         {
             Title = title,
             Content = message,
-            PrimaryButtonText = "Kontynuuj",
-            CloseButtonText = "Anuluj",
+            PrimaryButtonText = L.Get("common.continue"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot
         };

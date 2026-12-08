@@ -36,7 +36,7 @@ public static class TermServiceDllConfig
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new HostOperationException("Ścieżka ServiceDll jest pusta.");
+            throw new HostOperationException(L.Get("engine.servicedll.empty"));
         }
 
         if (kind is not (RegistryValueKind.ExpandString or RegistryValueKind.String))
@@ -45,7 +45,7 @@ public static class TermServiceDllConfig
         }
 
         using var key = Registry.LocalMachine.OpenSubKey(ServiceParametersKey, writable: true)
-            ?? throw new HostOperationException("Brak klucza TermService\\Parameters. Uruchom BetterRDP jako administrator.");
+            ?? throw new HostOperationException(L.Get("engine.servicedll.nokey"));
         key.SetValue(ServiceDllValue, path, kind);
     }
 
@@ -88,19 +88,19 @@ public static class TermServiceDllConfig
         }
 
         var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
-        if (string.IsNullOrWhiteSpace(info.FileVersion))
+        // Fixed FILEVERSION (FileMajor/Minor/Build/Private), same four numbers the
+        // native DLL uses. The FileVersion string can carry a different package UBR.
+        if (info.FileMajorPart == 0
+            && info.FileMinorPart == 0
+            && info.FileBuildPart == 0
+            && info.FilePrivatePart == 0)
         {
             return null;
         }
 
-        var version = info.FileVersion.Trim();
-        var space = version.IndexOf(' ');
-        if (space > 0)
-        {
-            version = version[..space];
-        }
-
-        return version;
+        return string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}");
     }
 
     public static bool MatchesSnapshot(string? serviceDll, WindowsHostStateSnapshot? snapshot)

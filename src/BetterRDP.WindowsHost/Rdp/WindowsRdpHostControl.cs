@@ -61,17 +61,19 @@ public sealed class WindowsRdpHostControl : IRdpHostControl
 
         var parts = new List<string>
         {
-            enabled ? "Pulpit zdalny włączony" : "Pulpit zdalny wyłączony",
-            running ? "TermService działa" : "TermService zatrzymana",
-            listener ? $"Nasłuch TCP na {port}" : $"Brak nasłuchu TCP na {port}",
-            loopback ? "Połączenie loopback OK" : "Połączenie loopback nieudane",
+            enabled ? L.Get("rdp.diag.enabled") : L.Get("rdp.diag.disabled"),
+            running ? L.Get("rdp.diag.running") : L.Get("rdp.diag.stopped"),
+            listener
+                ? L.Format("rdp.diag.listening", ("port", port))
+                : L.Format("rdp.diag.nolistener", ("port", port)),
+            loopback ? L.Get("rdp.diag.loopbackok") : L.Get("rdp.diag.loopbackfail"),
             firewall switch
             {
-                true => "Zapora zezwala na port",
-                false => "Brak włączonej reguły zapory dla portu",
-                _ => "Stan zapory nieznany"
+                true => L.Get("rdp.diag.firewallallow"),
+                false => L.Get("rdp.diag.firewallmissing"),
+                _ => L.Get("rdp.diag.firewallunknown")
             },
-            nla ? "NLA wymagane" : "NLA wyłączone"
+            nla ? L.Get("rdp.diag.nlarequired") : L.Get("rdp.diag.nladisabled")
         };
 
         return new PortDiagnostic(

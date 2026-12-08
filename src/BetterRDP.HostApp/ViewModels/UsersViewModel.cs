@@ -21,6 +21,14 @@ public partial class UsersViewModel : ObservableObject
         _log = log;
         _operator = operatorSession;
         _operator.ModeChanged += (_, _) => NotifySelectionCommands();
+        L.Current.LanguageChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(EmptyListMessage));
+            OnPropertyChanged(nameof(PendingGrantRetryLabel));
+            OnPropertyChanged(nameof(ComposerRoleDescription));
+            OnPropertyChanged(nameof(SelectedRoleDescription));
+            _ = RefreshAsync();
+        };
     }
 
     public ObservableCollection<RdpUser> Users { get; } = [];
@@ -28,7 +36,7 @@ public partial class UsersViewModel : ObservableObject
     public IReadOnlyList<AccessLevelOption> AccessLevels { get; } = AccessLevelOption.All;
 
     [ObservableProperty]
-    private string groupName = "Pulpit zdalny";
+    private string groupName = L.Get("users.group.placeholder");
 
     [ObservableProperty]
     private string searchText = string.Empty;
@@ -129,12 +137,12 @@ public partial class UsersViewModel : ObservableObject
     public string PendingGrantRetryLabel
         => string.IsNullOrEmpty(_pendingGrantAccount)
             ? string.Empty
-            : $"Ponów dodanie {_pendingGrantAccount} do grupy RDP";
+            : L.Format("users.retry.label", ("account", _pendingGrantAccount));
 
     public string EmptyListMessage
         => HasNoSearchResults
-            ? "Brak kont pasujących do wyszukiwania."
-            : "Nikt poza administratorami nie jest w grupie uprawnionej do Pulpitu zdalnego.";
+            ? L.Get("users.empty.search")
+            : L.Get("users.empty.list");
 
     public string ComposerRoleDescription => ComposerAccessOption.Description;
 
@@ -230,14 +238,14 @@ public partial class UsersViewModel : ObservableObject
         {
             if (!CanManage || !_operator.IsOperator)
             {
-                ShowError("Odblokuj tryb operatora, aby zarządzać kontami.");
+                ShowError(L.Get("users.operator.required"));
                 return false;
             }
 
             var account = (userName ?? string.Empty).Trim();
             if (account.Length == 0)
             {
-                ShowError("Podaj nazwę konta.");
+                ShowError(L.Get("users.account.required"));
                 return false;
             }
 
@@ -246,11 +254,11 @@ public partial class UsersViewModel : ObservableObject
             {
                 case RdpAccountLookup.NotFound:
                     ShowError(account.Contains('\\') || account.Contains('@')
-                        ? $"Nie znaleziono konta {account}. Sprawdź DOMENA\\konto (lub UPN), join domeny i łączność z DC."
-                        : $"Nie znaleziono konta {account} na tym komputerze. Utwórz je w trybie „Utwórz nowe konto lokalne”.");
+                        ? L.Format("users.lookup.domain", ("account", account))
+                        : L.Format("users.lookup.local", ("account", account)));
                     return false;
                 case RdpAccountLookup.Member:
-                    ShowError($"{account} jest już w grupie {GroupName}.");
+                    ShowError(L.Format("users.group.already", ("account", account), ("group", GroupName)));
                     return false;
             }
 
@@ -265,8 +273,8 @@ public partial class UsersViewModel : ObservableObject
 
             ClearPendingGrant();
             ShowSuccess(isDomainAccount
-                ? $"Dodano {account} do grupy {GroupName}. Hasło i role domenowe pozostają po stronie AD."
-                : $"Dodano {account} do grupy {GroupName}.");
+                ? L.Format("users.added.domain", ("account", account), ("group", GroupName))
+                : L.Format("users.added", ("account", account), ("group", GroupName)));
             await RefreshAsync(account);
             return true;
         }
@@ -289,32 +297,32 @@ public partial class UsersViewModel : ObservableObject
         {
             if (!CanManage || !_operator.IsOperator)
             {
-                ShowError("Odblokuj tryb operatora, aby zarządzać kontami.");
+                ShowError(L.Get("users.operator.required"));
                 return false;
             }
 
             var account = (userName ?? string.Empty).Trim();
             if (account.Length == 0)
             {
-                ShowError("Podaj nazwę nowego konta.");
+                ShowError(L.Get("users.account.required"));
                 return false;
             }
 
             if (account.Contains('\\'))
             {
-                ShowError("Nowe konto lokalne podaj bez nazwy domeny, np. anna.");
+                ShowError(L.Get("users.account.nodomain"));
                 return false;
             }
 
             if (string.IsNullOrEmpty(password))
             {
-                ShowError("Podaj hasło dla nowego konta.");
+                ShowError(L.Get("users.password.newrequired"));
                 return false;
             }
 
             if (!string.Equals(password, confirmation, StringComparison.Ordinal))
             {
-                ShowError("Hasła nie są identyczne.");
+                ShowError(L.Get("users.password.mismatch"));
                 return false;
             }
 
@@ -328,10 +336,10 @@ public partial class UsersViewModel : ObservableObject
             {
                 SetPendingGrant(result.AccountName, ComposerAccessOption.Level);
                 SuccessMessage = result.RdpGroupGranted
-                    ? $"Utworzono konto {result.AccountName} i dodano do grupy {GroupName}."
-                    : $"Utworzono konto {result.AccountName}.";
+                    ? L.Format("users.created.granted", ("account", result.AccountName), ("group", GroupName))
+                    : L.Format("users.created.only", ("account", result.AccountName));
                 ErrorMessage = result.ErrorMessage
-                    ?? "Nadanie uprawnień nie powiodło się.";
+                    ?? L.Get("users.grant.failed");
                 OnPropertyChanged(nameof(HasSuccess));
                 OnPropertyChanged(nameof(HasError));
                 NotifySelectionCommands();
@@ -341,7 +349,10 @@ public partial class UsersViewModel : ObservableObject
             }
 
             ClearPendingGrant();
-            ShowSuccess($"Utworzono konto {result.AccountName} ({ComposerAccessOption.Label}).");
+            ShowSuccess(L.Format(
+                "users.created.role",
+                ("account", result.AccountName),
+                ("role", ComposerAccessOption.Label)));
             await RefreshAsync(result.AccountName);
             return true;
         }
@@ -371,7 +382,7 @@ public partial class UsersViewModel : ObservableObject
             var level = _pendingGrantAccessLevel;
             await _directory.GrantRdpAccessAsync(account, level, CancellationToken.None);
             ClearPendingGrant();
-            ShowSuccess($"Dodano {account} do grupy {GroupName}.");
+            ShowSuccess(L.Format("users.added", ("account", account), ("group", GroupName)));
             await RefreshAsync(account);
         }
         catch (Exception exception)
@@ -391,7 +402,10 @@ public partial class UsersViewModel : ObservableObject
         try
         {
             await _directory.RemoveMemberAsync(user.AccountName, CancellationToken.None);
-            ShowSuccess($"Usunięto {user.AccountName} z grupy {GroupName}. Konto w systemie zostało.");
+            ShowSuccess(L.Format(
+                "users.removed",
+                ("account", user.AccountName),
+                ("group", GroupName)));
             await RefreshAsync();
         }
         catch (Exception exception)
@@ -412,24 +426,24 @@ public partial class UsersViewModel : ObservableObject
         {
             if (!user.CanManagePassword)
             {
-                ShowError("Hasło można zmienić tylko dla konta lokalnego tego komputera.");
+                ShowError(L.Get("users.password.localonly"));
                 return;
             }
 
             if (string.IsNullOrEmpty(password))
             {
-                ShowError("Podaj nowe hasło.");
+                ShowError(L.Get("users.password.required"));
                 return;
             }
 
             if (!string.Equals(password, confirmation, StringComparison.Ordinal))
             {
-                ShowError("Hasła nie są identyczne.");
+                ShowError(L.Get("users.password.mismatch"));
                 return;
             }
 
             await _directory.SetLocalPasswordAsync(user.AccountName, password, CancellationToken.None);
-            ShowSuccess($"Zmieniono hasło konta {user.AccountName}.");
+            ShowSuccess(L.Format("users.password.changed", ("account", user.AccountName)));
             await RefreshAsync(user.AccountName);
         }
         catch (Exception exception)
@@ -458,13 +472,13 @@ public partial class UsersViewModel : ObservableObject
             _operator.EnsureOperator();
             if (!SelectedUser.IsLocal || !SelectedUser.IsStatusKnown)
             {
-                ShowError("Edycja stanu konta dotyczy tylko kont lokalnych.");
+                ShowError(L.Get("users.state.localonly"));
                 return;
             }
 
             if (!HasPendingChanges)
             {
-                ShowSuccess("Brak zmian do zapisania.");
+                ShowSuccess(L.Get("users.changes.none"));
                 return;
             }
 
@@ -491,7 +505,7 @@ public partial class UsersViewModel : ObservableObject
             }
 
             _operator.NoteActivity();
-            ShowSuccess($"Zapisano zmiany dla {SelectedUser.DisplayName}.");
+            ShowSuccess(L.Format("users.changes.saved", ("name", SelectedUser.DisplayName)));
             await RefreshAsync(account);
         }
         catch (Exception exception)

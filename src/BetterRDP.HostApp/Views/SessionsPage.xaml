@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:BetterRDP.HostApp.Controls"
     xmlns:vm="using:BetterRDP.HostApp.ViewModels"
+    xmlns:loc="using:BetterRDP.HostApp.Localization"
     Background="Transparent">
     <Grid Padding="28,8,28,24">
         <Grid.RowDefinitions>
@@ -14,7 +15,7 @@
         </Grid.RowDefinitions>
         <Grid>
             <StackPanel>
-                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Sesje" />
+                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="{loc:T Key=sessions.title}" />
                 <TextBlock Margin="0,4,0,0" Opacity="0.7" Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" />
             </StackPanel>
             <Button
@@ -24,7 +25,7 @@
                 Click="Refresh_Click">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                    <TextBlock Text="Odśwież" />
+                    <TextBlock Text="{loc:T Key=common.refresh}" />
                 </StackPanel>
             </Button>
         </Grid>
@@ -35,12 +36,12 @@
             IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
             Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
             Severity="Error"
-            Title="Sesje" />
+            Title="{loc:T Key=sessions.title}" />
         <TextBlock
             Grid.Row="2"
             Margin="0,20,0,0"
             Opacity="0.7"
-            Text="Brak sesji użytkowników. Sesje nasłuchu nie są pokazywane."
+            Text="{loc:T Key=sessions.empty}"
             Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
         <ScrollViewer
             Grid.Row="3"

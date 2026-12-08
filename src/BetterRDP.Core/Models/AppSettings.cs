@@ -19,11 +19,14 @@ public sealed class AppSettings
 
     public bool TrayNotificationsEnabled { get; set; } = true;
 
+    public string Language { get; set; } = "en";
+
     public AppSettings Clone() => new()
     {
         RefreshIntervalSeconds = RefreshIntervalSeconds,
         LaunchAtStartup = LaunchAtStartup,
         Theme = Theme,
-        TrayNotificationsEnabled = TrayNotificationsEnabled
+        TrayNotificationsEnabled = TrayNotificationsEnabled,
+        Language = Language
     };
 }

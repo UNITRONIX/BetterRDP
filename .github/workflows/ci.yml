@@ -25,7 +25,7 @@ jobs:
         run: dotnet test tests/BetterRDP.Core.Tests/BetterRDP.Core.Tests.csproj -c Release --nologo
 
   windows:
-    name: Windows host
+    name: Windows host + Setup
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -39,6 +39,9 @@ jobs:
         env:
           DOTNET_CLI_UI_LANGUAGE: en
         run: msbuild src/BetterRDP.HostApp/BetterRDP.HostApp.csproj -restore -p:Configuration=Release -nologo -v:m
+      - name: Build native session engine
+        shell: pwsh
+        run: ./native/BetterRDP.SessionEngine/build.ps1
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Publish host and build Setup EXE
@@ -47,10 +50,16 @@ jobs:
           DOTNET_CLI_UI_LANGUAGE: en
         run: |
           ./scripts/build-installer.ps1 -SkipNative
-          Get-ChildItem artifacts/setup/BetterRDP-Setup-*.exe | ForEach-Object { $_.FullName; "{0:N0} bytes" -f $_.Length }
+          $setup = Get-ChildItem artifacts/setup/BetterRDP-Setup-*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $setup) { throw "Setup EXE missing" }
+          Write-Host "Installer: $($setup.FullName) ($([math]::Round($setup.Length / 1MB, 1)) MB)"
+          $engineDll = "artifacts/host/Engine/BetterRDP.SessionEngine.dll"
+          if (-not (Test-Path $engineDll)) { throw "Engine DLL missing from publish output" }
+          Write-Host "Engine DLL: $((Get-Item $engineDll).Length) bytes"
       - name: Upload Setup artifact
         uses: actions/upload-artifact@v4
         with:
           name: BetterRDP-Setup
           path: artifacts/setup/BetterRDP-Setup-*.exe
           if-no-files-found: error
+          retention-days: 30

@@ -7,6 +7,8 @@ public static class EngineLayout
     public const string IniFileName = "BetterRDP.SessionEngine.ini";
     public const string IntegrityFileName = "engine.integrity.json";
     public const string WindowsStateFileName = "windows-state.json";
+    public const string LogFileName = "BetterRDP.SessionEngine.log";
+    public const string ApplyFileName = "BetterRDP.SessionEngine.apply";
 
     public static string ProgramFilesEngineDirectory
         => Path.Combine(

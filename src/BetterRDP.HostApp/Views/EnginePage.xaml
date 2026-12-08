@@ -2,10 +2,11 @@
     x:Class="BetterRDP.HostApp.Views.EnginePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:BetterRDP.HostApp.Localization"
     Background="Transparent">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="28,8,28,24" Spacing="12">
-            <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Silnik" />
+            <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="{loc:T Key=engine.page.title}" />
 
             <InfoBar
                 IsClosable="False"
@@ -17,11 +18,6 @@
                 IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
                 Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
                 Severity="Success" />
-            <InfoBar
-                IsClosable="False"
-                IsOpen="{x:Bind ViewModel.NeedsOperator, Mode=OneWay}"
-                Message="Tryb podglądu — odblokuj operatora, aby włączać lub instalować silnik."
-                Severity="Warning" />
 
             <Border
                 MaxWidth="720"
@@ -29,7 +25,7 @@
                 Style="{StaticResource HostCardStyle}">
                 <StackPanel Spacing="12">
                     <StackPanel Spacing="4">
-                        <TextBlock Opacity="0.7" FontSize="12" Text="Status" />
+                        <TextBlock Opacity="0.7" FontSize="12" Text="{loc:T Key=engine.page.status}" />
                         <TextBlock
                             FontSize="22"
                             FontWeight="SemiBold"
@@ -69,12 +65,12 @@
                             <Button
                                 x:Name="RefreshButton"
                                 Click="Refresh_Click"
-                                Content="Odśwież"
+                                Content="{loc:T Key=common.refresh}"
                                 IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}" />
                             <Button
                                 x:Name="MoreButton"
-                                AutomationProperties.Name="Więcej"
-                                Content="Więcej"
+                                AutomationProperties.Name="{loc:T Key=common.more}"
+                                Content="{loc:T Key=common.more}"
                                 Visibility="{x:Bind ViewModel.ShowMoreActions, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                 <Button.Flyout>
                                     <MenuFlyout>
@@ -82,7 +78,7 @@
                                             x:Name="UninstallMenuItem"
                                             Click="Uninstall_Click"
                                             IsEnabled="{x:Bind ViewModel.CanUninstall, Mode=OneWay}"
-                                            Text="Odinstaluj" />
+                                            Text="{loc:T Key=engine.action.uninstall}" />
                                     </MenuFlyout>
                                 </Button.Flyout>
                             </Button>
@@ -98,15 +94,15 @@
                     <Expander
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch"
-                        Header="Szczegóły techniczne"
+                        Header="{loc:T Key=engine.page.details}"
                         IsExpanded="False">
                         <StackPanel MaxWidth="680" Spacing="10" Margin="0,8,0,0">
                             <StackPanel Spacing="2">
-                                <TextBlock Opacity="0.7" FontSize="12" Text="Limit sesji" />
+                                <TextBlock Opacity="0.7" FontSize="12" Text="{loc:T Key=engine.page.limit}" />
                                 <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.SessionLimit, Mode=OneWay}" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="2">
-                                <TextBlock Opacity="0.7" FontSize="12" Text="Stan Windows" />
+                                <TextBlock Opacity="0.7" FontSize="12" Text="{loc:T Key=engine.page.windows}" />
                                 <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.WindowsState, Mode=OneWay}" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="2">
@@ -114,21 +110,21 @@
                                 <TextBlock Text="{x:Bind ViewModel.TermsrvVersion, Mode=OneWay}" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="2">
-                                <TextBlock Opacity="0.7" FontSize="12" Text="Kolizje (inne wrapery / patche)" />
+                                <TextBlock Opacity="0.7" FontSize="12" Text="{loc:T Key=engine.page.collisions}" />
                                 <TextBlock
                                     FontWeight="SemiBold"
                                     Text="{x:Bind ViewModel.Collision, Mode=OneWay}"
                                     TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="2">
-                                <TextBlock Opacity="0.7" FontSize="12" Text="Integralność / Authenticode" />
+                                <TextBlock Opacity="0.7" FontSize="12" Text="{loc:T Key=engine.page.integrity}" />
                                 <TextBlock
                                     FontWeight="SemiBold"
                                     Text="{x:Bind ViewModel.Integrity, Mode=OneWay}"
                                     TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="2">
-                                <TextBlock Opacity="0.7" FontSize="12" Text="Health check" />
+                                <TextBlock Opacity="0.7" FontSize="12" Text="{loc:T Key=engine.page.health}" />
                                 <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.Health, Mode=OneWay}" />
                                 <TextBlock
                                     Opacity="0.8"

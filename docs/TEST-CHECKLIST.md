@@ -34,13 +34,13 @@ Covered by `dotnet test` (no `mstsc`):
 
 Still manual below: real RDP logons, UI clicks, Install/Enable/Disable against TermService, installer UAC.
 
-The publish folder is `artifacts\host` (`BetterRDP.exe` + `BetterRDP.lnk`). The installer is `artifacts\setup\BetterRDP-Setup-<version>.exe`. Run `BetterRDP.exe` from an elevated prompt (the manifest asks for administrator). Windows shows a UAC prompt.
+The publish folder is `artifacts\host` (`BetterRDP.exe`, `BetterRDP.Service.exe`, `BetterRDP.lnk`). The installer is `artifacts\setup\BetterRDP-Setup-<version>.exe`. Run `BetterRDP.exe` from an elevated prompt (the manifest asks for administrator). Windows shows a UAC prompt. The service starts as LocalSystem and does not prompt at boot.
 
 ## Installer
 
 1. Run `BetterRDP-Setup-*.exe` and accept the UAC prompt.
 2. Confirm install under `%ProgramFiles%\BetterRDP` and a Start Menu shortcut.
-3. With **Uruchom przy logowaniu** checked, confirm `HKCU\...\Run\BetterRDP` and that **Ustawienia** shows autostart on.
+3. With **Uruchom usługę BetterRDP przy starcie systemu** checked, confirm the `BetterRDP` service is Automatic and running, `HKCU\...\Run\BetterRDP` is absent, and **Ustawienia** shows autostart on. Closing the window leaves the tray icon. **Zamknij** asks for an administrator password before the GUI and the service stop.
 4. With the desktop task checked, confirm a Desktop shortcut.
 5. After enabling the engine on **Silnik**, uninstall from Apps & features: confirm UAC, `ServiceDll` returns to stock `termsrv.dll`, TermService is running, and `%ProgramFiles%\BetterRDP` is gone.
 

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>BetterRDP.Service</RootNamespace>
+    <AssemblyName>BetterRDP.Service</AssemblyName>
+    <Version>0.1.3</Version>
+    <Company>UNITRONIX</Company>
+    <Product>BetterRDP</Product>
+    <Description>BetterRDP background service. No window.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
+    <ProjectReference Include="..\BetterRDP.WindowsHost\BetterRDP.WindowsHost.csproj" />
+  </ItemGroup>
+</Project>

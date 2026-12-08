@@ -32,18 +32,18 @@ public sealed class RdpFileExporter : IConnectionProfileExporter
     {
         if (string.IsNullOrWhiteSpace(profile.Host))
         {
-            throw new ArgumentException("Host jest wymagany.", nameof(profile));
+            throw new ArgumentException(L.Get("export.host.required"), nameof(profile));
         }
 
         var host = profile.Host.Trim();
         if (host.Contains('\r', StringComparison.Ordinal) || host.Contains('\n', StringComparison.Ordinal))
         {
-            throw new ArgumentException("Host nie może zawierać znaków CR/LF.", nameof(profile));
+            throw new ArgumentException(L.Get("export.host.linebreak"), nameof(profile));
         }
 
         if (profile.Port is < 1 or > 65535)
         {
-            throw new ArgumentOutOfRangeException(nameof(profile), "Port musi być w zakresie 1-65535.");
+            throw new ArgumentOutOfRangeException(nameof(profile), L.Get("export.port.range"));
         }
 
         return host;

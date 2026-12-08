@@ -73,10 +73,12 @@ public static class TermsrvCollisionScanner
         var fileName = Path.GetFileName(expanded);
         var label = IdentifyWrapperLabel(fileName);
         var exists = File.Exists(expanded);
-        var detail = exists ? expanded : $"{expanded} (plik nie istnieje)";
+        var detail = exists
+            ? expanded
+            : L.Format("engine.finding.pathmissing", ("path", expanded));
         return new EngineCollisionFinding(
             "foreign-servicedll",
-            $"Obcy ServiceDll ({label}): {detail}",
+            L.Format("engine.finding.foreign", ("name", label), ("path", detail)),
             EngineCollisionSeverity.Blocking);
     }
 
@@ -92,7 +94,7 @@ public static class TermsrvCollisionScanner
 
             yield return new EngineCollisionFinding(
                 "leftover-rdpwrap",
-                $"Pozostałości RDP Wrapper: {path}",
+                L.Format("engine.finding.leftover", ("path", path)),
                 EngineCollisionSeverity.Warning);
         }
     }
@@ -109,7 +111,7 @@ public static class TermsrvCollisionScanner
         {
             yield return new EngineCollisionFinding(
                 "termsrv-missing",
-                $"Brak pliku termsrv.dll ({termsrvPath}).",
+                L.Format("engine.finding.termsrvmissing", ("path", termsrvPath)),
                 EngineCollisionSeverity.Blocking);
             yield break;
         }
@@ -118,7 +120,7 @@ public static class TermsrvCollisionScanner
         {
             yield return new EngineCollisionFinding(
                 "termsrv-backup",
-                $"Wykryto backup termsrv (oznaka patcha na dysku): {backup}",
+                L.Format("engine.finding.termsrvbackup", ("path", backup)),
                 EngineCollisionSeverity.Blocking);
         }
 
@@ -130,8 +132,8 @@ public static class TermsrvCollisionScanner
                 yield return new EngineCollisionFinding(
                     "termsrv-untrusted",
                     string.IsNullOrEmpty(company)
-                        ? "termsrv.dll nie przechodzi weryfikacji podpisu i nie ma CompanyName Microsoft — możliwy patch na dysku."
-                        : $"termsrv.dll CompanyName „{Truncate(company, 60)}” — możliwy patch na dysku.",
+                        ? L.Get("engine.finding.termsrvuntrusted")
+                        : L.Format("engine.finding.termsrvcompany", ("name", Truncate(company, 60))),
                     EngineCollisionSeverity.Blocking);
             }
             else
@@ -139,7 +141,7 @@ public static class TermsrvCollisionScanner
                 // Catalog-signed system files sometimes fail embedded checks; CompanyName OK → soft warn only.
                 yield return new EngineCollisionFinding(
                     "termsrv-trust-uncertain",
-                    "Nie udało się potwierdzić Authenticode termsrv.dll (częste przy podpisie katalogowym) — CompanyName wygląda na Microsoft.",
+                    L.Get("engine.finding.termsrvuncertain"),
                     EngineCollisionSeverity.Warning);
             }
         }
@@ -247,7 +249,7 @@ public static class TermsrvCollisionScanner
             return "RDP Wrapper";
         }
 
-        return string.IsNullOrWhiteSpace(fileName) ? "nieznany" : fileName;
+        return string.IsNullOrWhiteSpace(fileName) ? L.Get("engine.finding.unknown") : fileName;
     }
 
     private static string Expand(string path)

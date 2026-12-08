@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root "artifacts\host"
 $exeName = "BetterRDP.exe"
@@ -21,6 +21,24 @@ if (Test-Path $legacyExe) {
     Remove-Item $legacyExe -Force
 }
 
+$serviceStage = Join-Path $root "artifacts\service"
+if (Test-Path $serviceStage) {
+    Remove-Item $serviceStage -Recurse -Force
+}
+dotnet publish (Join-Path $root "src\BetterRDP.Service\BetterRDP.Service.csproj") `
+    -c Release `
+    -r win-x64 `
+    --self-contained true `
+    -o $serviceStage `
+    -p:PublishSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true
+
+$serviceExe = Join-Path $serviceStage "BetterRDP.Service.exe"
+if (-not (Test-Path $serviceExe)) {
+    throw "Publish did not produce BetterRDP.Service.exe in $serviceStage."
+}
+Copy-Item $serviceExe (Join-Path $out "BetterRDP.Service.exe") -Force
+
 $shell = New-Object -ComObject WScript.Shell
 $shortcutPath = Join-Path $out $shortcutName
 $shortcut = $shell.CreateShortcut($shortcutPath)
@@ -38,16 +56,29 @@ $nativeRoot = Join-Path $root "native\BetterRDP.SessionEngine"
 $builtDll = Join-Path $nativeRoot "bin\x64\Release\BetterRDP.SessionEngine.dll"
 $ini = Join-Path $nativeRoot "BetterRDP.SessionEngine.ini"
 $notice = Join-Path $nativeRoot "NOTICE"
+$nativeBuild = Join-Path $nativeRoot "build.ps1"
+
+if (-not (Test-Path $builtDll)) {
+    if (-not (Test-Path $nativeBuild)) {
+        throw "Native engine build script missing: $nativeBuild"
+    }
+    Write-Host "Native engine DLL missing — building..."
+    & powershell -NoProfile -File $nativeBuild
+}
+
+if (-not (Test-Path $builtDll)) {
+    throw "Native BetterRDP.SessionEngine.dll was not produced. Install VS C++ tools and re-run native\BetterRDP.SessionEngine\build.ps1."
+}
+if (-not (Test-Path $ini)) {
+    throw "Missing $ini"
+}
 
 Copy-Item $ini $engineOut -Force
-Copy-Item $notice $engineOut -Force
-
-if (Test-Path $builtDll) {
-    Copy-Item $builtDll $engineOut -Force
-    Write-Host "Copied native engine DLL to $engineOut"
-} else {
-    Write-Warning "Native BetterRDP.SessionEngine.dll not built. Run native\BetterRDP.SessionEngine\build.ps1 then re-publish. INI/NOTICE were still copied."
+if (Test-Path $notice) {
+    Copy-Item $notice $engineOut -Force
 }
+Copy-Item $builtDll $engineOut -Force
+Write-Host "Copied native engine DLL to $engineOut"
 
 # Optional Authenticode (no-op without BETTERRDP_SIGN_* cert env).
 $signScript = Join-Path $PSScriptRoot "sign-release.ps1"

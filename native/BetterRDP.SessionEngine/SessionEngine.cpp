@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <wintrust.h>
 #include <softpub.h>
+#include <mscat.h>
 #include <bcrypt.h>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 #include <sstream>
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 
 #pragma comment(lib, "wintrust.lib")
 #pragma comment(lib, "crypt32.lib")
@@ -19,10 +21,13 @@
 #pragma comment(lib, "bcrypt.lib")
 
 typedef VOID (WINAPI *ServiceMain_t)(DWORD argc, LPTSTR* argv);
+typedef VOID (WINAPI *SvchostPushServiceGlobals_t)(void*);
 
 static HMODULE g_termsrv = nullptr;
 static ServiceMain_t g_realServiceMain = nullptr;
+static SvchostPushServiceGlobals_t g_pushGlobals = nullptr;
 static std::wstring g_selfDir;
+static bool g_initialized = false;
 
 static std::wstring Widen(const std::string& s)
 {
@@ -309,7 +314,13 @@ static bool IsRangeInImageSections(HMODULE module, unsigned long offset, size_t 
 }
 
 // Never open System32\\termsrv.dll for write — patches are RAM-only.
-static bool VerifyTermsrvTrusted(const std::wstring& path)
+// NetworkService has no user certificate store. Catalog-signed OS binaries also
+// return TRUST_E_NOSIGNATURE from WTD_CHOICE_FILE; the hash must be checked
+// against a system catalog instead.
+static const DWORD kTrustFlags =
+    WTD_CACHE_ONLY_URL_RETRIEVAL | WTD_REVOCATION_CHECK_NONE | WTD_USE_LOCAL_MACHINE_CERTS;
+
+static LONG WinVerifyEmbeddedFile(const std::wstring& path)
 {
     WINTRUST_FILE_INFO fileInfo{};
     fileInfo.cbStruct = sizeof(fileInfo);
@@ -324,11 +335,171 @@ static bool VerifyTermsrvTrusted(const std::wstring& path)
     data.fdwRevocationChecks = WTD_REVOKE_NONE;
     data.dwUnionChoice = WTD_CHOICE_FILE;
     data.pFile = &fileInfo;
-    data.dwStateAction = 0;
-    data.dwProvFlags = 0;
+    data.dwStateAction = WTD_STATEACTION_IGNORE;
+    data.dwProvFlags = kTrustFlags;
+    return WinVerifyTrust(reinterpret_cast<HWND>(INVALID_HANDLE_VALUE), &action, &data);
+}
 
-    LONG status = WinVerifyTrust(reinterpret_cast<HWND>(INVALID_HANDLE_VALUE), &action, &data);
-    return status == ERROR_SUCCESS;
+static std::wstring HashToMemberTag(const BYTE* hash, DWORD len)
+{
+    static const wchar_t* hex = L"0123456789ABCDEF";
+    std::wstring tag(static_cast<size_t>(len) * 2, L'0');
+    for (DWORD i = 0; i < len; i++)
+    {
+        tag[static_cast<size_t>(i) * 2] = hex[hash[i] >> 4];
+        tag[static_cast<size_t>(i) * 2 + 1] = hex[hash[i] & 0x0F];
+    }
+    return tag;
+}
+
+static LONG WinVerifyCatalogMember(
+    HCATADMIN admin,
+    const std::wstring& path,
+    HANDLE file,
+    const BYTE* hash,
+    DWORD hashLen,
+    const wchar_t* catalogPath,
+    const std::wstring& memberTag)
+{
+    WINTRUST_CATALOG_INFO member{};
+    member.cbStruct = sizeof(member);
+    member.pcwszCatalogFilePath = catalogPath;
+    member.pcwszMemberTag = memberTag.c_str();
+    member.pcwszMemberFilePath = path.c_str();
+    member.hMemberFile = file;
+    member.pbCalculatedFileHash = const_cast<BYTE*>(hash);
+    member.cbCalculatedFileHash = hashLen;
+    member.hCatAdmin = admin;
+
+    GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    WINTRUST_DATA data{};
+    data.cbStruct = sizeof(data);
+    data.dwUIChoice = WTD_UI_NONE;
+    data.fdwRevocationChecks = WTD_REVOKE_NONE;
+    data.dwUnionChoice = WTD_CHOICE_CATALOG;
+    data.pCatalog = &member;
+    data.dwStateAction = WTD_STATEACTION_IGNORE;
+    data.dwProvFlags = kTrustFlags;
+    return WinVerifyTrust(reinterpret_cast<HWND>(INVALID_HANDLE_VALUE), &action, &data);
+}
+
+// Accept a file whose hash is covered by a trusted catalog under CatRoot.
+// A patched termsrv.dll no longer matches that hash, so it stays untrusted.
+static bool VerifyViaSystemCatalog(const std::wstring& path, LONG* statusOut)
+{
+    HANDLE file = CreateFileW(
+        path.c_str(),
+        GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        *statusOut = static_cast<LONG>(GetLastError());
+        return false;
+    }
+
+    const wchar_t* algorithms[] = { BCRYPT_SHA256_ALGORITHM, BCRYPT_SHA1_ALGORITHM };
+    LONG last = TRUST_E_NOSIGNATURE;
+    bool trusted = false;
+    for (const wchar_t* algorithm : algorithms)
+    {
+        HCATADMIN admin = nullptr;
+        if (!CryptCATAdminAcquireContext2(&admin, nullptr, algorithm, nullptr, 0))
+        {
+            last = static_cast<LONG>(GetLastError());
+            continue;
+        }
+
+        DWORD hashLen = 0;
+        if (!CryptCATAdminCalcHashFromFileHandle2(admin, file, &hashLen, nullptr, 0) || hashLen == 0 || hashLen > 64)
+        {
+            last = static_cast<LONG>(GetLastError());
+            CryptCATAdminReleaseContext(admin, 0);
+            continue;
+        }
+
+        std::vector<BYTE> hash(hashLen);
+        if (!CryptCATAdminCalcHashFromFileHandle2(admin, file, &hashLen, hash.data(), 0))
+        {
+            last = static_cast<LONG>(GetLastError());
+            CryptCATAdminReleaseContext(admin, 0);
+            continue;
+        }
+
+        HCATINFO info = CryptCATAdminEnumCatalogFromHash(admin, hash.data(), hashLen, 0, nullptr);
+        if (!info)
+        {
+            last = TRUST_E_NOSIGNATURE;
+            CryptCATAdminReleaseContext(admin, 0);
+            continue;
+        }
+
+        std::wstring memberTag = HashToMemberTag(hash.data(), hashLen);
+        while (info)
+        {
+            CATALOG_INFO catalog{};
+            catalog.cbStruct = sizeof(catalog);
+            if (CryptCATCatalogInfoFromContext(info, &catalog, 0))
+            {
+                last = WinVerifyCatalogMember(admin, path, file, hash.data(), hashLen, catalog.wszCatalogFile, memberTag);
+                if (last == ERROR_SUCCESS)
+                {
+                    trusted = true;
+                }
+            }
+
+            HCATINFO next = trusted
+                ? nullptr
+                : CryptCATAdminEnumCatalogFromHash(admin, hash.data(), hashLen, 0, &info);
+            CryptCATAdminReleaseCatalogContext(admin, info, 0);
+            info = next;
+            if (trusted)
+            {
+                break;
+            }
+        }
+
+        CryptCATAdminReleaseContext(admin, 0);
+        if (trusted)
+        {
+            break;
+        }
+    }
+
+    CloseHandle(file);
+    *statusOut = last;
+    return trusted;
+}
+
+static bool VerifyTermsrvTrusted(const std::wstring& path)
+{
+    const LONG fileStatus = WinVerifyEmbeddedFile(path);
+    if (fileStatus == ERROR_SUCCESS)
+    {
+        WriteLog(L"termsrv.dll Authenticode OK");
+        return true;
+    }
+
+    LONG catalogStatus = TRUST_E_NOSIGNATURE;
+    if (VerifyViaSystemCatalog(path, &catalogStatus))
+    {
+        wchar_t line[160];
+        swprintf_s(line, L"termsrv.dll catalog signature OK (file WinVerifyTrust 0x%08X)", static_cast<unsigned>(fileStatus));
+        WriteLog(line);
+        return true;
+    }
+
+    wchar_t line[200];
+    swprintf_s(
+        line,
+        L"termsrv.dll signature rejected — file 0x%08X catalog 0x%08X",
+        static_cast<unsigned>(fileStatus),
+        static_cast<unsigned>(catalogStatus));
+    WriteLog(line);
+    return false;
 }
 
 struct PlannedPatch
@@ -415,42 +586,307 @@ static bool PlanPatch(HMODULE termsrv, const std::string& ini, const std::string
     return true;
 }
 
-static bool ApplyIniPatches(HMODULE termsrv, const std::string& ini, const std::string& version)
+struct PatternByte
 {
-    // Validate the full operation set before any write so a mid-set failure cannot leave
-    // a partially patched termsrv image in memory.
+    bool wild;
+    unsigned char value;
+};
+
+static bool ParsePattern(const std::string& text, std::vector<PatternByte>& out)
+{
+    out.clear();
+    size_t i = 0;
+    while (i < text.size())
+    {
+        while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i]))) ++i;
+        if (i >= text.size()) break;
+        if (i + 1 < text.size() && text[i] == '?' && text[i + 1] == '?')
+        {
+            PatternByte byte{};
+            byte.wild = true;
+            byte.value = 0;
+            out.push_back(byte);
+            i += 2;
+            continue;
+        }
+        if (i + 1 >= text.size() || !std::isxdigit(static_cast<unsigned char>(text[i]))
+            || !std::isxdigit(static_cast<unsigned char>(text[i + 1])))
+        {
+            return false;
+        }
+        char buf[3] = { text[i], text[i + 1], 0 };
+        PatternByte byte{};
+        byte.wild = false;
+        byte.value = static_cast<unsigned char>(strtoul(buf, nullptr, 16));
+        out.push_back(byte);
+        i += 2;
+    }
+    return !out.empty() && out.size() <= 64;
+}
+
+static bool ParseFileVersion(const std::string& text, unsigned parts[4])
+{
+    parts[0] = parts[1] = parts[2] = parts[3] = 0;
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    int n = sscanf_s(text.c_str(), "%u.%u.%u.%u", &a, &b, &c, &d);
+    if (n < 2) return false;
+    parts[0] = a;
+    parts[1] = b;
+    parts[2] = c;
+    parts[3] = d;
+    return true;
+}
+
+static int CompareFileVersion(const unsigned left[4], const unsigned right[4])
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        if (left[i] < right[i]) return -1;
+        if (left[i] > right[i]) return 1;
+    }
+    return 0;
+}
+
+static bool VersionInRange(const std::string& version, const std::string& minText, const std::string& maxText)
+{
+    unsigned current[4], minParts[4], maxParts[4];
+    if (!ParseFileVersion(version, current)
+        || !ParseFileVersion(minText, minParts)
+        || !ParseFileVersion(maxText, maxParts))
+    {
+        return false;
+    }
+    return CompareFileVersion(current, minParts) >= 0
+        && CompareFileVersion(current, maxParts) <= 0;
+}
+
+static std::vector<std::string> ListSections(const std::string& text)
+{
+    std::vector<std::string> names;
+    size_t pos = 0;
+    while (pos < text.size())
+    {
+        size_t open = text.find('[', pos);
+        if (open == std::string::npos) break;
+        size_t close = text.find(']', open);
+        if (close == std::string::npos) break;
+        std::string name = text.substr(open + 1, close - open - 1);
+        while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.erase(name.begin());
+        while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.pop_back();
+        if (!name.empty()) names.push_back(name);
+        pos = close + 1;
+    }
+    return names;
+}
+
+// Returns the number of hits in executable sections. When the count is 1, rvaOut is that site.
+static int FindUniqueExecutableMatch(HMODULE module, const std::vector<PatternByte>& pattern, unsigned long& rvaOut)
+{
+    if (pattern.empty()) return 0;
+    auto* base = reinterpret_cast<unsigned char*>(module);
+    auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return 0;
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return 0;
+
+    int hits = 0;
+    auto* section = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i)
+    {
+        if ((section[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) == 0) continue;
+        const unsigned long size = section[i].Misc.VirtualSize
+            ? section[i].Misc.VirtualSize
+            : section[i].SizeOfRawData;
+        if (size < pattern.size()) continue;
+        const unsigned char* start = base + section[i].VirtualAddress;
+        const unsigned long last = size - static_cast<unsigned long>(pattern.size());
+        for (unsigned long offset = 0; offset <= last; ++offset)
+        {
+            bool match = true;
+            for (size_t j = 0; j < pattern.size(); ++j)
+            {
+                if (!pattern[j].wild && start[offset + j] != pattern[j].value)
+                {
+                    match = false;
+                    break;
+                }
+            }
+            if (!match) continue;
+            ++hits;
+            if (hits == 1)
+            {
+                rvaOut = section[i].VirtualAddress + offset;
+            }
+            if (hits > 1) return hits;
+        }
+    }
+    return hits;
+}
+
+static void WriteApplyResult(const std::string& version, bool applied, const std::string& source)
+{
+    std::wstring path = g_selfDir + L"BetterRDP.SessionEngine.apply";
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    std::string body = std::string("result=") + (applied ? "applied" : "forward-only")
+        + "\r\nversion=" + version
+        + "\r\nsource=" + source + "\r\n";
+    DWORD written = 0;
+    WriteFile(file, body.data(), static_cast<DWORD>(body.size()), &written, nullptr);
+    CloseHandle(file);
+}
+
+static bool ResolveKey(HMODULE termsrv, const std::string& ini, const std::string& section,
+                       const char* enableKey, const char* offsetKey, const char* codeKey,
+                       const char* oldKey, const char* patternKey, PlannedPatch& out, bool& planned)
+{
+    planned = false;
+    if (IniGet(ini, section, enableKey) != "1") return true;
+
+    std::string patternText = IniGet(ini, section, patternKey);
+    if (!patternText.empty())
+    {
+        std::vector<PatternByte> pattern;
+        if (!ParsePattern(patternText, pattern))
+        {
+            WriteLog(Widen(std::string("Invalid pattern for ") + enableKey + " in [" + section + "]"));
+            return true;
+        }
+        unsigned long rva = 0;
+        const int hits = FindUniqueExecutableMatch(termsrv, pattern, rva);
+        if (hits != 1)
+        {
+            WriteLog(Widen(std::string("Pattern for ") + enableKey + " in [" + section + "] hits="
+                           + std::to_string(hits) + " — skipped"));
+            return true;
+        }
+        std::string codeStr = IniGet(ini, section, codeKey);
+        auto bytes = ParseHexBytes(codeStr);
+        if (bytes.empty() || bytes.size() > pattern.size())
+        {
+            WriteLog(Widen(std::string("Invalid patch code for ") + enableKey));
+            return true;
+        }
+        if (!IsRangeInImageSections(termsrv, rva, bytes.size()))
+        {
+            WriteLog(Widen(std::string("Pattern site outside image sections for ") + enableKey));
+            return true;
+        }
+        auto* target = reinterpret_cast<unsigned char*>(termsrv) + rva;
+        std::string oldStr = IniGet(ini, section, oldKey);
+        std::vector<unsigned char> expected;
+        if (!oldStr.empty())
+        {
+            expected = ParseHexBytes(oldStr);
+            if (expected.empty() || expected.size() > pattern.size()
+                || memcmp(target, expected.data(), expected.size()) != 0)
+            {
+                WriteLog(Widen(std::string("Old-bytes mismatch for signature ") + enableKey
+                               + " in [" + section + "]"));
+                return true;
+            }
+        }
+        PlannedPatch patch{};
+        patch.enableKey = enableKey;
+        patch.offset = rva;
+        patch.bytes = std::move(bytes);
+        patch.expectedOld = std::move(expected);
+        patch.hasOld = !patch.expectedOld.empty();
+        out = std::move(patch);
+        planned = true;
+        return true;
+    }
+
+    return PlanPatch(termsrv, ini, section, enableKey, offsetKey, codeKey, oldKey, out, planned);
+}
+
+static bool ApplyIniPatches(HMODULE termsrv, const std::string& ini, const std::string& version,
+                            std::string& sourceOut)
+{
+    sourceOut.clear();
     struct PatchSpec
     {
         const char* enableKey;
         const char* offsetKey;
         const char* codeKey;
         const char* oldKey;
+        const char* patternKey;
     };
     const PatchSpec specs[] = {
-        { "LocalOnlyPatch.x64", "LocalOnlyOffset.x64", "LocalOnlyCode.x64", "LocalOnlyOld.x64" },
-        { "SingleUserPatch.x64", "SingleUserOffset.x64", "SingleUserCode.x64", "SingleUserOld.x64" },
-        { "DefPolicyPatch.x64", "DefPolicyOffset.x64", "DefPolicyCode.x64", "DefPolicyOld.x64" },
+        { "LocalOnlyPatch.x64", "LocalOnlyOffset.x64", "LocalOnlyCode.x64", "LocalOnlyOld.x64", "LocalOnlyPattern.x64" },
+        { "SingleUserPatch.x64", "SingleUserOffset.x64", "SingleUserCode.x64", "SingleUserOld.x64", "SingleUserPattern.x64" },
+        { "DefPolicyPatch.x64", "DefPolicyOffset.x64", "DefPolicyCode.x64", "DefPolicyOld.x64", "DefPolicyPattern.x64" },
     };
 
+    const auto sections = ListSections(ini);
+    std::vector<std::string> families;
+    for (const auto& name : sections)
+    {
+        if (name.size() >= 6 && _strnicmp(name.c_str(), "Patch.", 6) == 0)
+        {
+            if (VersionInRange(version, IniGet(ini, name, "MinFileVersion"), IniGet(ini, name, "MaxFileVersion")))
+            {
+                families.push_back(name);
+            }
+        }
+    }
+
     std::vector<PlannedPatch> planned;
+    std::string source;
     for (const auto& spec : specs)
     {
         PlannedPatch patch{};
         bool include = false;
-        if (!PlanPatch(termsrv, ini, version, spec.enableKey, spec.offsetKey, spec.codeKey, spec.oldKey, patch, include))
+        std::string chosen;
+        bool exactEnabled = IniGet(ini, version, spec.enableKey) == "1";
+        if (exactEnabled)
         {
-            return false;
+            // A rejected exact offset falls through to a signature family instead of
+            // leaving every other key unpatched.
+            if (!ResolveKey(termsrv, ini, version, spec.enableKey, spec.offsetKey, spec.codeKey,
+                            spec.oldKey, spec.patternKey, patch, include))
+            {
+                include = false;
+            }
+            if (include) chosen = version;
         }
-        if (include)
+        if (!include)
         {
-            planned.push_back(std::move(patch));
+            for (const auto& family : families)
+            {
+                PlannedPatch familyPatch{};
+                bool familyInclude = false;
+                if (!ResolveKey(termsrv, ini, family, spec.enableKey, spec.offsetKey, spec.codeKey,
+                                spec.oldKey, spec.patternKey, familyPatch, familyInclude))
+                {
+                    return false;
+                }
+                if (familyInclude)
+                {
+                    patch = std::move(familyPatch);
+                    include = true;
+                    chosen = family;
+                    break;
+                }
+            }
         }
+        if (!include) continue;
+        planned.push_back(std::move(patch));
+        if (!source.empty()) source += "+";
+        source += chosen;
     }
 
     std::string sl = IniGet(ini, version, "SLInitHook.x64");
     if (sl == "1")
     {
         WriteLog(L"SLInitHook.x64 requested — requires verified hook target; not applied in this build.");
+    }
+
+    if (planned.empty())
+    {
+        WriteLog(Widen("No verified patch for " + version));
+        return true;
     }
 
     auto* base = reinterpret_cast<unsigned char*>(termsrv);
@@ -491,11 +927,18 @@ static bool ApplyIniPatches(HMODULE termsrv, const std::string& ini, const std::
         }
         applied.push_back(std::move(snapshot));
     }
+
+    sourceOut = source;
     return true;
 }
 
 static bool InitializeEngine(HMODULE self)
 {
+    if (g_initialized)
+    {
+        return g_realServiceMain != nullptr;
+    }
+    g_initialized = true;
     g_selfDir = ModuleDirectory(self);
     WriteLog(L"BetterRDP.SessionEngine starting");
 
@@ -514,14 +957,21 @@ static bool InitializeEngine(HMODULE self)
     if (!g_termsrv)
     {
         WriteLog(L"LoadLibrary termsrv.dll failed");
+        WriteApplyResult({}, false, {});
         return false;
     }
 
     g_realServiceMain = (ServiceMain_t)GetProcAddress(g_termsrv, "ServiceMain");
+    g_pushGlobals = (SvchostPushServiceGlobals_t)GetProcAddress(g_termsrv, "SvchostPushServiceGlobals");
     if (!g_realServiceMain)
     {
         WriteLog(L"GetProcAddress ServiceMain failed");
+        WriteApplyResult({}, false, {});
         return false;
+    }
+    if (!g_pushGlobals)
+    {
+        WriteLog(L"GetProcAddress SvchostPushServiceGlobals failed");
     }
 
     std::string version = GetTermsrvFileVersion();
@@ -530,7 +980,8 @@ static bool InitializeEngine(HMODULE self)
     if (!termsrvTrusted)
     {
         // Still host TermService, but refuse accidental patching of a modified/untrusted binary.
-        WriteLog(L"Refusing in-memory patches: termsrv.dll is not trusted Authenticode");
+        WriteLog(L"Refusing in-memory patches: termsrv.dll is not a trusted system binary");
+        WriteApplyResult(version, false, {});
         return true;
     }
 
@@ -539,34 +990,47 @@ static bool InitializeEngine(HMODULE self)
     if (!ReadIniFile(iniPath, ini))
     {
         WriteLog(L"INI not found beside DLL — forwarding ServiceMain without patches");
+        WriteApplyResult(version, false, {});
         return true;
     }
 
     if (!VerifyPayloadIntegrity())
     {
         // Fail closed: keep TermService hosting stock termsrv without patches.
+        WriteApplyResult(version, false, {});
         return true;
     }
 
-    const bool hasPatches =
-        !IniGet(ini, version, "SingleUserPatch.x64").empty()
-        || !IniGet(ini, version, "DefPolicyPatch.x64").empty()
-        || !IniGet(ini, version, "LocalOnlyPatch.x64").empty();
-    if (version.empty() || !hasPatches)
-    {
-        WriteLog(Widen("No patch section for " + version));
-        return true;
-    }
-
-    if (!ApplyIniPatches(g_termsrv, ini, version))
+    std::string source;
+    if (!ApplyIniPatches(g_termsrv, ini, version, source))
     {
         // Fail closed on patch init: ServiceMain still forwards to stock termsrv (safe single-session).
         WriteLog(L"INI patch initialization aborted — forwarding ServiceMain without patches");
+        WriteApplyResult(version, false, {});
         return true;
     }
 
-    WriteLog(L"Patches applied (RAM only)");
+    if (source.empty())
+    {
+        WriteApplyResult(version, false, {});
+        return true;
+    }
+
+    WriteLog(Widen("Patches applied (RAM only) source=" + source));
+    WriteApplyResult(version, true, source);
     return true;
+}
+
+extern "C" __declspec(dllexport) VOID WINAPI SvchostPushServiceGlobals(void* globals)
+{
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                       (LPCWSTR)&SvchostPushServiceGlobals, &self);
+    InitializeEngine(self);
+    if (g_pushGlobals)
+    {
+        g_pushGlobals(globals);
+    }
 }
 
 extern "C" __declspec(dllexport) VOID WINAPI ServiceMain(DWORD argc, LPTSTR* argv)
@@ -578,15 +1042,19 @@ extern "C" __declspec(dllexport) VOID WINAPI ServiceMain(DWORD argc, LPTSTR* arg
                            (LPCWSTR)&ServiceMain, &self);
         if (!InitializeEngine(self)) return;
     }
-    g_realServiceMain(argc, argv);
+    if (g_realServiceMain)
+    {
+        g_realServiceMain(argc, argv);
+    }
 }
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
 {
     if (reason == DLL_PROCESS_ATTACH)
     {
+        // Do NOT InitializeEngine / LoadLibrary(termsrv) here — DllMain holds the
+        // loader lock and hangs TermService (svchost) on ServiceDll attach.
         DisableThreadLibraryCalls(module);
-        InitializeEngine(module);
     }
     return TRUE;
 }

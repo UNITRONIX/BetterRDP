@@ -2,13 +2,14 @@
     x:Class="BetterRDP.HostApp.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:BetterRDP.HostApp.Localization"
     Background="Transparent">
     <ScrollViewer>
         <StackPanel Padding="28,8,28,24" Spacing="16" MaxWidth="640" HorizontalAlignment="Left">
-            <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="Ustawienia" />
+            <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="{loc:T Key=settings.title}" />
             <TextBlock
                 Opacity="0.7"
-                Text="Przycisk zamknięcia chowa okno do zasobnika systemowego. Aplikacja działa dalej w tle. Pełne wyjście jest w menu ikony BetterRDP."
+                Text="{loc:T Key=settings.intro}"
                 TextWrapping="Wrap" />
             <InfoBar
                 IsClosable="False"
@@ -20,15 +21,10 @@
                 IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
                 Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
                 Severity="Success" />
-            <InfoBar
-                IsClosable="False"
-                IsOpen="{x:Bind ViewModel.NeedsOperator, Mode=OneWay}"
-                Message="Tryb podglądu — odblokuj operatora, aby zmieniać ustawienia i port RDP."
-                Severity="Warning" />
             <NumberBox
                 x:Name="RefreshBox"
                 IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
-                Header="Odświeżanie sesji (sekundy)"
+                Header="{loc:T Key=settings.refresh.header}"
                 Minimum="2"
                 Maximum="120"
                 SpinButtonPlacementMode="Inline"
@@ -36,65 +32,71 @@
                 ValueChanged="RefreshBox_ValueChanged" />
             <ToggleSwitch
                 x:Name="StartupToggle"
-                Header="Uruchamiaj przy logowaniu tego użytkownika"
+                Header="{loc:T Key=settings.startup.header}"
                 IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
-                OnContent="Włączony"
-                OffContent="Wyłączony"
+                OnContent="{loc:T Key=common.enabled}"
+                OffContent="{loc:T Key=common.disabled}"
                 Toggled="StartupToggle_Toggled" />
             <ToggleSwitch
                 x:Name="TrayNotificationsToggle"
-                Header="Powiadomienia zasobnika (nowa sesja, rozłączenie, błąd silnika)"
+                Header="{loc:T Key=settings.tray.header}"
                 IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
-                OnContent="Włączone"
-                OffContent="Wyłączone"
+                OnContent="{loc:T Key=common.on}"
+                OffContent="{loc:T Key=common.off}"
                 Toggled="TrayNotificationsToggle_Toggled" />
             <ComboBox
+                x:Name="LanguageBox"
+                Header="{loc:T Key=settings.language}"
+                HorizontalAlignment="Stretch"
+                DisplayMemberPath="NativeName"
+                SelectionChanged="LanguageBox_SelectionChanged" />
+            <ComboBox
                 x:Name="ThemeBox"
-                Header="Motyw"
+                Header="{loc:T Key=settings.theme.header}"
                 HorizontalAlignment="Stretch"
                 IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
                 SelectionChanged="ThemeBox_SelectionChanged">
-                <ComboBoxItem Content="Systemowy" Tag="Default" />
-                <ComboBoxItem Content="Jasny" Tag="Light" />
-                <ComboBoxItem Content="Ciemny" Tag="Dark" />
+                <ComboBoxItem Content="{loc:T Key=settings.theme.system}" Tag="Default" />
+                <ComboBoxItem Content="{loc:T Key=settings.theme.light}" Tag="Light" />
+                <ComboBoxItem Content="{loc:T Key=settings.theme.dark}" Tag="Dark" />
             </ComboBox>
             <NumberBox
                 x:Name="PortBox"
-                Header="Port nasłuchu RDP"
+                Header="{loc:T Key=settings.port.header}"
                 IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
                 Minimum="1"
                 Maximum="65535"
                 SpinButtonPlacementMode="Inline" />
             <TextBlock
                 Opacity="0.7"
-                Text="Zmiana portu zapisuje się w rejestrze stacji. Obowiązuje dopiero po restarcie usługi pulpitu zdalnego, co rozłączy aktywne sesje."
+                Text="{loc:T Key=settings.port.hint}"
                 TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button
                     Click="ApplyPort_Click"
-                    Content="Zastosuj port"
+                    Content="{loc:T Key=settings.port.apply}"
                     IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}" />
                 <Button
                     Click="Restart_Click"
-                    Content="Restart usługi pulpitu zdalnego"
+                    Content="{loc:T Key=settings.port.restart}"
                     IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}" />
             </StackPanel>
-            <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Text="Logi lokalne" Margin="0,12,0,0" />
+            <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Text="{loc:T Key=settings.logs.title}" Margin="0,12,0,0" />
             <TextBlock
                 Opacity="0.7"
-                Text="Błędy z UI trafiają do plików dziennych w folderze aplikacji. Ostatnie wpisy Error widać poniżej."
+                Text="{loc:T Key=settings.logs.hint}"
                 TextWrapping="Wrap" />
             <TextBlock
                 IsTextSelectionEnabled="True"
                 Text="{x:Bind ViewModel.LogDirectory, Mode=OneWay}"
                 TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Click="OpenLogs_Click" Content="Otwórz folder logów" />
-                <Button Click="RefreshLogs_Click" Content="Odśwież listę błędów" />
+                <Button Click="OpenLogs_Click" Content="{loc:T Key=settings.logs.open}" />
+                <Button Click="RefreshLogs_Click" Content="{loc:T Key=settings.logs.refresh}" />
             </StackPanel>
             <TextBlock
                 Opacity="0.7"
-                Text="Brak zapisanych błędów."
+                Text="{loc:T Key=settings.logs.empty}"
                 Visibility="{x:Bind ViewModel.HasNoRecentErrors, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                 TextWrapping="Wrap" />
             <ItemsControl

@@ -33,10 +33,10 @@ public sealed partial class ConnectionPage : Page
     {
         var dialog = new ContentDialog
         {
-            Title = "Wyłączyć Pulpit zdalny?",
-            Content = "Nowe połączenia RDP zostaną zablokowane. Aktywne sesje mogą pozostać do rozłączenia.",
-            PrimaryButtonText = "Wyłącz",
-            CloseButtonText = "Anuluj",
+            Title = L.Get("connection.dialog.disable.title"),
+            Content = L.Get("connection.dialog.disable.body"),
+            PrimaryButtonText = L.Get("common.disable"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot
         };
@@ -64,7 +64,7 @@ public sealed partial class ConnectionPage : Page
                 SuggestedFileName = $"{Environment.MachineName}.rdp",
                 SuggestedStartLocation = PickerLocationId.Desktop
             };
-            picker.FileTypeChoices.Add("Połączenie pulpitu zdalnego", [".rdp"]);
+            picker.FileTypeChoices.Add(L.Get("connection.picker.rdp"), [".rdp"]);
             InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWindow));
             var file = await picker.PickSaveFileAsync();
             if (file is null)
@@ -73,7 +73,7 @@ public sealed partial class ConnectionPage : Page
             }
 
             await FileIO.WriteTextAsync(file, contents);
-            ViewModel.SetNotice($"Zapisano {file.Name}.");
+            ViewModel.SetNotice(L.Format("connection.notice.saved", ("name", file.Name)));
         }
         catch (Exception exception)
         {
@@ -90,7 +90,7 @@ public sealed partial class ConnectionPage : Page
             package.SetText(ViewModel.BuildMstscCommand());
             Clipboard.SetContent(package);
             Clipboard.Flush();
-            ViewModel.SetNotice("Skopiowano polecenie mstsc.");
+            ViewModel.SetNotice(L.Get("connection.notice.copied"));
         }
         catch (Exception exception)
         {

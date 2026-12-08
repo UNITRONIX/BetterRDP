@@ -40,7 +40,7 @@ public sealed class EngineCollisionReport
         {
             if (!HasAny)
             {
-                return "Brak kolizji";
+                return L.Get("engine.collision.clear");
             }
 
             return string.Join(" · ", Findings.Select(f => f.Message));

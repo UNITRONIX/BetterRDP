@@ -99,7 +99,7 @@ public sealed class HostEventWatcher
                 && !string.Equals(_lastEngineException, exception.Message, StringComparison.Ordinal))
             {
                 _lastEngineException = exception.Message;
-                _tray.Show("Błąd silnika", exception.Message, NotificationIcon.Error);
+                _tray.Show(L.Get("tray.engine.error"), exception.Message, NotificationIcon.Error);
             }
 
             _enginePrimed = true;
@@ -118,10 +118,10 @@ public sealed class HostEventWatcher
                 switch (change.Kind)
                 {
                     case SessionWatchChangeKind.Connected:
-                        _tray.Show("Nowa sesja RDP", FormatSession(change.Session), NotificationIcon.Info);
+                        _tray.Show(L.Get("tray.session.connected"), FormatSession(change.Session), NotificationIcon.Info);
                         break;
                     case SessionWatchChangeKind.Disconnected:
-                        _tray.Show("Sesja rozłączona", FormatSession(change.Session), NotificationIcon.Warning);
+                        _tray.Show(L.Get("tray.session.disconnected"), FormatSession(change.Session), NotificationIcon.Warning);
                         break;
                 }
             }
@@ -144,7 +144,7 @@ public sealed class HostEventWatcher
             var icon = status.Health == EngineHealth.Unhealthy
                 ? NotificationIcon.Error
                 : NotificationIcon.Warning;
-            _tray.Show("Błąd silnika", detail, icon);
+            _tray.Show(L.Get("tray.engine.error"), detail, icon);
         }
 
         _previousEngine = status;
@@ -156,13 +156,18 @@ public sealed class HostEventWatcher
     private static string FormatSession(HostSession session)
     {
         var user = string.IsNullOrWhiteSpace(session.UserName)
-            ? "(brak użytkownika)"
+            ? session.Protocol == SessionProtocol.Rdp
+                && session.State is SessionConnectState.Connected
+                    or SessionConnectState.ConnectQuery
+                    or SessionConnectState.Init
+                ? L.Get("sessions.user.signing")
+                : L.Get("sessions.user.none")
             : string.IsNullOrWhiteSpace(session.Domain)
                 || session.Domain.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)
                 ? session.UserName
                 : $"{session.Domain}\\{session.UserName}";
 
-        var parts = new List<string> { user, $"id {session.SessionId}" };
+        var parts = new List<string> { user, L.Format("tray.session.id", ("id", session.SessionId)) };
         if (!string.IsNullOrWhiteSpace(session.ClientAddress))
         {
             parts.Add(session.ClientAddress);

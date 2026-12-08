@@ -1,3 +1,4 @@
+using BetterRDP.Core;
 using BetterRDP.Core.Models;
 using BetterRDP.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -25,10 +26,11 @@ public partial class EngineViewModel : ObservableObject
         _log = log;
         _operator = operatorSession;
         _operator.ModeChanged += (_, _) => NotifyCommandState();
+        L.Current.LanguageChanged += (_, _) => _ = RefreshAsync();
     }
 
     [ObservableProperty]
-    private string statusTitle = "Odczytywanie…";
+    private string statusTitle = L.Get("engine.cap.reading");
 
     [ObservableProperty]
     private string? attentionMessage;
@@ -37,7 +39,7 @@ public partial class EngineViewModel : ObservableObject
     private string? primaryActionHint;
 
     [ObservableProperty]
-    private string primaryActionLabel = "Zainstaluj";
+    private string primaryActionLabel = L.Get("engine.action.install");
 
     [ObservableProperty]
     private string? operationProgress;
@@ -79,6 +81,7 @@ public partial class EngineViewModel : ObservableObject
     private EnginePrimaryAction _primaryAction = EnginePrimaryAction.None;
     private bool _hasBlockingCollision;
     private bool _hasCollisionWarning;
+    private bool _healableConflict;
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
@@ -108,11 +111,15 @@ public partial class EngineViewModel : ObservableObject
 
     public bool CanInstall => _operator.IsOperator
         && !IsBusy
-        && _capabilityKind is EngineCapability.NotInstalled or EngineCapability.Unknown;
+        && (_capabilityKind is EngineCapability.NotInstalled or EngineCapability.Unknown
+            || (_capabilityKind == EngineCapability.Conflicted && _healableConflict));
 
     public bool CanUninstall => _operator.IsOperator
         && !IsBusy
-        && _capabilityKind is EngineCapability.Ready or EngineCapability.Unsupported or EngineCapability.Disabled;
+        && _capabilityKind is EngineCapability.Ready
+            or EngineCapability.Unsupported
+            or EngineCapability.Disabled
+            or EngineCapability.NotInstalled;
 
     public bool CanEnable => _operator.IsOperator
         && !IsBusy
@@ -146,37 +153,37 @@ public partial class EngineViewModel : ObservableObject
     });
 
     [RelayCommand(CanExecute = nameof(AllowInstall))]
-    public async Task<bool> InstallAsync() => await RunBusy("Instalowanie silnika…", async () =>
+    public async Task<bool> InstallAsync() => await RunBusy(L.Get("engine.progress.install"), async () =>
     {
         Notice = null;
         await _engine.InstallAsync(CancellationToken.None);
         Apply(await _engine.GetStatusAsync(CancellationToken.None));
         ErrorMessage = null;
-        Notice = "Silnik zainstalowany i włączony.";
+        Notice = L.Get("engine.notice.installed");
     });
 
     [RelayCommand(CanExecute = nameof(AllowUninstall))]
-    public async Task<bool> UninstallAsync() => await RunBusy("Odinstalowywanie silnika…", async () =>
+    public async Task<bool> UninstallAsync() => await RunBusy(L.Get("engine.progress.uninstall"), async () =>
     {
         Notice = null;
         await _engine.UninstallAsync(CancellationToken.None);
         Apply(await _engine.GetStatusAsync(CancellationToken.None));
         ErrorMessage = null;
-        Notice = "Silnik odinstalowany.";
+        Notice = L.Get("engine.notice.uninstalled");
     });
 
     [RelayCommand(CanExecute = nameof(AllowEnable))]
-    public async Task<bool> EnableAsync() => await RunBusy("Włączanie silnika…", async () =>
+    public async Task<bool> EnableAsync() => await RunBusy(L.Get("engine.progress.enable"), async () =>
     {
         Notice = null;
         await _engine.EnableAsync(CancellationToken.None);
         Apply(await _engine.GetStatusAsync(CancellationToken.None));
         ErrorMessage = null;
-        Notice = "Silnik włączony.";
+        Notice = L.Get("engine.notice.enabled");
     });
 
     [RelayCommand(CanExecute = nameof(AllowDisable))]
-    public async Task<bool> DisableAsync() => await RunBusy("Wyłączanie silnika…", async () =>
+    public async Task<bool> DisableAsync() => await RunBusy(L.Get("engine.progress.disable"), async () =>
     {
         Notice = null;
         await _engine.DisableAsync(CancellationToken.None);
@@ -184,8 +191,8 @@ public partial class EngineViewModel : ObservableObject
         Apply(status);
         ErrorMessage = null;
         Notice = status.WindowsStateRestored
-            ? "Silnik wyłączony. Stan Windows przywrócony."
-            : "Silnik wyłączony. Sprawdź szczegóły techniczne — przywracanie może być niekompletne.";
+            ? L.Get("engine.notice.disabledrestored")
+            : L.Get("engine.notice.disabledincomplete");
     });
 
     public bool IsPrimaryActionStillAvailable() => CanPrimaryAction;
@@ -220,7 +227,7 @@ public partial class EngineViewModel : ObservableObject
         catch (Exception exception)
         {
             _log.Error(nameof(EngineViewModel), exception.Message, exception);
-            ErrorMessage = BuildErrorGuidance(exception.Message);
+            ErrorMessage = BuildErrorGuidance(exception);
             Notice = null;
             try
             {
@@ -228,11 +235,13 @@ public partial class EngineViewModel : ObservableObject
             }
             catch (Exception statusException)
             {
-                _log.Warning(nameof(EngineViewModel), $"Nie udało się odświeżyć statusu po błędzie: {statusException.Message}");
+                _log.Warning(
+                    nameof(EngineViewModel),
+                    L.Format("common.log.refreshfailed", ("detail", statusException.Message)));
                 if (!HasLoadedStatus)
                 {
-                    StatusTitle = "Nieznany";
-                    AttentionMessage = "Nie udało się odczytać stanu silnika.";
+                    StatusTitle = L.Get("common.unknown");
+                    AttentionMessage = L.Get("engine.attention.readfailed");
                 }
             }
 
@@ -245,21 +254,31 @@ public partial class EngineViewModel : ObservableObject
         }
     }
 
-    private string BuildErrorGuidance(string message)
+    private string BuildErrorGuidance(Exception exception)
     {
-        if (!string.IsNullOrWhiteSpace(message)
-            && (message.Contains("being used by another process", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("nadal używany", StringComparison.OrdinalIgnoreCase)))
+        var message = exception.Message;
+        if (exception is HostOperationException host)
         {
-            return message.Trim();
+            if (host.Code is HostErrorCodes.FileInUse or HostErrorCodes.EnginePayload)
+            {
+                return message.Trim();
+            }
+
+            if (host.Code == HostErrorCodes.EngineUninstall)
+            {
+                var retry = L.Get("engine.error.refresh");
+                return string.IsNullOrWhiteSpace(message)
+                    ? retry
+                    : $"{message.Trim()} {retry}";
+            }
         }
 
         var next = _primaryAction switch
         {
-            EnginePrimaryAction.Install => "Usuń konflikt albo odśwież stan i spróbuj ponownie.",
-            EnginePrimaryAction.Enable => "Sprawdź szczegóły techniczne, potem spróbuj ponownie.",
-            EnginePrimaryAction.Disable => "Odśwież stan. Jeśli usługa nie działa, sprawdź TermService w szczegółach.",
-            _ => "Odśwież stan i sprawdź szczegóły techniczne."
+            EnginePrimaryAction.Install => L.Get("engine.error.install"),
+            EnginePrimaryAction.Enable => L.Get("engine.error.enable"),
+            EnginePrimaryAction.Disable => L.Get("engine.error.disable"),
+            _ => L.Get("engine.error.refresh")
         };
 
         return string.IsNullOrWhiteSpace(message)
@@ -296,49 +315,65 @@ public partial class EngineViewModel : ObservableObject
         DisableCommand.NotifyCanExecuteChanged();
     }
 
+    private static bool IsHealableConflict(EngineCollisionReport? report)
+        => report?.HasBlocking == true
+           && report.Findings
+               .Where(f => f.Severity == EngineCollisionSeverity.Blocking)
+               .All(f => string.Equals(f.Code, "foreign-servicedll", StringComparison.Ordinal));
+
+    private static bool HasForeignWrapperLeftovers(BetterRDP.Core.Models.EngineCollisionReport? report)
+        => report?.Findings.Any(f =>
+               string.Equals(f.Code, "leftover-rdpwrap", StringComparison.Ordinal)
+               || string.Equals(f.Code, "foreign-servicedll", StringComparison.Ordinal)) == true;
+
     private void Apply(EngineStatus status)
     {
         _capabilityKind = status.Capability;
         var report = status.Collision;
         _hasBlockingCollision = report?.HasBlocking == true;
         _hasCollisionWarning = report?.HasWarningOnly == true;
+        _healableConflict = IsHealableConflict(report);
 
         StatusTitle = status.Capability switch
         {
-            EngineCapability.Ready => "Włączony",
-            EngineCapability.Unsupported => "Włączony",
-            EngineCapability.Disabled => "Wyłączony",
-            EngineCapability.NotInstalled => "Niezainstalowany",
-            EngineCapability.Conflicted => "Kolizja",
-            EngineCapability.Unknown => HasLoadedStatus || IsBusy ? "Nieznany" : "Odczytywanie…",
-            _ => "Nieznany"
+            EngineCapability.Ready => L.Get("common.enabled"),
+            EngineCapability.Unsupported => L.Get("common.enabled"),
+            EngineCapability.Disabled => L.Get("common.disabled"),
+            EngineCapability.NotInstalled => L.Get("engine.cap.notinstalled"),
+            EngineCapability.Conflicted => L.Get("engine.cap.conflict"),
+            EngineCapability.Unknown => HasLoadedStatus || IsBusy ? L.Get("common.unknown") : L.Get("engine.cap.reading"),
+            _ => L.Get("common.unknown")
         };
 
         AttentionMessage = BuildAttentionMessage(status);
         TermsrvVersion = string.IsNullOrWhiteSpace(status.TermsrvVersion) ? "—" : status.TermsrvVersion;
         Health = status.Health switch
         {
-            EngineHealth.Healthy => "Zdrowy",
-            EngineHealth.Degraded => "Ostrzeżenie",
-            EngineHealth.Unhealthy => "Niesprawny",
-            _ => "Nieznany"
+            EngineHealth.Healthy => L.Get("engine.healthlabel.healthy"),
+            EngineHealth.Degraded => L.Get("engine.healthlabel.degraded"),
+            EngineHealth.Unhealthy => L.Get("engine.healthlabel.unhealthy"),
+            _ => L.Get("common.unknown")
         };
         HealthDetail = string.IsNullOrWhiteSpace(status.HealthDetail) ? "—" : status.HealthDetail;
         SessionLimit = status.SessionLimitLifted
-            ? "Wyłączony (wiele sesji)"
-            : "Włączony (1 sesja Windows)";
+            ? L.Get("engine.limit.lifted")
+            : L.Get("engine.limit.windows");
         WindowsState = status.WindowsStateRestored
-            ? "Przywrócony (stock Windows)"
+            ? L.Get("engine.windows.restored")
             : status.SessionLimitLifted
-                ? "Zmodyfikowany (silnik aktywny)"
+                ? L.Get("engine.windows.active")
                 : status.Capability == EngineCapability.Conflicted
-                    ? "Konflikt (obcy wrapper / patch)"
-                    : "Niepewny / obcy";
+                    ? L.Get("engine.windows.conflict")
+                    : status.Capability == EngineCapability.Unsupported
+                        ? L.Get("engine.windows.inactive")
+                        : status.Capability == EngineCapability.NotInstalled
+                            ? L.Get("engine.windows.incomplete")
+                            : L.Get("engine.windows.foreign");
         Collision = report is null || !report.HasAny
-            ? "Brak"
+            ? L.Get("engine.collision.none")
             : report.HasBlocking
-                ? "Blokująca — " + report.Summary
-                : "Ostrzeżenie — " + report.Summary;
+                ? L.Format("engine.collision.blocking", ("summary", report.Summary))
+                : L.Format("engine.collision.warning", ("summary", report.Summary));
         Integrity = string.IsNullOrWhiteSpace(status.Integrity) ? "—" : status.Integrity;
         IsReady = status.Capability == EngineCapability.Ready;
         HasLoadedStatus = true;
@@ -350,33 +385,45 @@ public partial class EngineViewModel : ObservableObject
     {
         if (status.Capability == EngineCapability.Conflicted)
         {
-            return "Inny wrapper lub patch blokuje BetterRDP. Usuń konflikt, zanim zainstalujesz albo włączysz silnik.";
+            return IsHealableConflict(status.Collision)
+                ? L.Get("engine.attention.heal")
+                : L.Get("engine.attention.repair");
         }
 
         if (status.Capability == EngineCapability.Unsupported)
         {
-            return "Ten build Windows nie jest w katalogu silnika. Możesz wyłączyć silnik przed aktualizacją.";
+            if (status.ReasonCode == "patch-not-in-memory")
+            {
+                return L.Get("engine.attention.memory");
+            }
+
+            if (status.ReasonCode == "missing-ini-section")
+            {
+                return L.Get("engine.attention.section");
+            }
+
+            return Shorten(status.Message, L.Get("engine.attention.limit"));
         }
 
-        if (status.Capability == EngineCapability.Disabled && _hasCollisionWarning)
+        if (status.Capability is EngineCapability.Disabled or EngineCapability.NotInstalled
+            && HasForeignWrapperLeftovers(status.Collision))
         {
-            return "Wykryto pozostałości innego wrappera. Rozważ ich usunięcie.";
+            return status.Capability == EngineCapability.NotInstalled
+                ? L.Get("engine.attention.leftoverinstall")
+                : L.Get("engine.attention.leftover");
         }
 
-        if (status.Capability == EngineCapability.NotInstalled && _hasCollisionWarning)
-        {
-            return "Wykryto pozostałości innego wrappera. Usuń je przed instalacją.";
-        }
+        // Soft Authenticode/catalog warnings on stock termsrv are not "foreign wrapper" leftovers.
 
         if (status.Capability is EngineCapability.Ready or EngineCapability.Disabled
             && status.Health == EngineHealth.Unhealthy)
         {
-            return Shorten(status.Message, "Silnik wymaga uwagi. Sprawdź szczegóły techniczne.");
+            return Shorten(status.Message, L.Get("engine.attention.unhealthy"));
         }
 
         if (status.Capability == EngineCapability.Ready && status.Health == EngineHealth.Degraded)
         {
-            return Shorten(status.Message, "Silnik działa z ostrzeżeniem. Szczegóły są poniżej.");
+            return Shorten(status.Message, L.Get("engine.attention.degraded"));
         }
 
         return null;
@@ -399,10 +446,10 @@ public partial class EngineViewModel : ObservableObject
 
         PrimaryActionLabel = _primaryAction switch
         {
-            EnginePrimaryAction.Install => "Zainstaluj",
-            EnginePrimaryAction.Enable => "Włącz",
-            EnginePrimaryAction.Disable => "Wyłącz",
-            _ => "Zainstaluj"
+            EnginePrimaryAction.Install => L.Get("engine.action.install"),
+            EnginePrimaryAction.Enable => L.Get("common.enable"),
+            EnginePrimaryAction.Disable => L.Get("common.disable"),
+            _ => L.Get("engine.action.install")
         };
 
         PrimaryActionHint = BuildPrimaryActionHint();
@@ -416,24 +463,24 @@ public partial class EngineViewModel : ObservableObject
             return null;
         }
 
-        if (_primaryAction == EnginePrimaryAction.Install && _capabilityKind == EngineCapability.Conflicted)
+        if (_primaryAction == EnginePrimaryAction.Install && _capabilityKind == EngineCapability.Conflicted && !_healableConflict)
         {
-            return "Zablokowane: najpierw usuń konflikt z innym wrapperem.";
+            return L.Get("engine.hint.repair");
         }
 
         if (_primaryAction == EnginePrimaryAction.Install && _hasBlockingCollision)
         {
-            return "Zablokowane: wykryto kolizję blokującą instalację.";
+            return L.Get("engine.hint.installcollision");
         }
 
         if (_primaryAction == EnginePrimaryAction.Enable && _hasBlockingCollision)
         {
-            return "Zablokowane: wykryto kolizję blokującą włączenie.";
+            return L.Get("engine.hint.enablecollision");
         }
 
         if (!HasLoadedStatus)
         {
-            return "Zablokowane: trwa odczyt stanu.";
+            return L.Get("engine.hint.reading");
         }
 
         return null;

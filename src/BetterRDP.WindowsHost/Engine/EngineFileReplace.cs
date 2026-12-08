@@ -25,7 +25,7 @@ internal static class EngineFileReplace
 
         if (!File.Exists(sourcePath))
         {
-            throw new HostOperationException($"Brak pliku źródłowego: {sourcePath}");
+            throw new HostOperationException(L.Format("engine.file.missing", ("path", sourcePath)));
         }
 
         if (FilesHaveSameSha256(sourcePath, destinationPath))
@@ -54,9 +54,9 @@ internal static class EngineFileReplace
                 if (attempt == MaxAttempts)
                 {
                     throw new HostOperationException(
-                        $"Nie można nadpisać „{Path.GetFileName(destinationPath)}” — plik jest nadal używany "
-                        + "(często TermService albo skaner antywirusowy). Zatrzymaj TermService albo uruchom ponownie komputer, potem spróbuj ponownie.",
-                        exception);
+                        L.Format("engine.file.inuse", ("name", Path.GetFileName(destinationPath))),
+                        exception,
+                        HostErrorCodes.FileInUse);
                 }
 
                 Thread.Sleep(TimeSpan.FromMilliseconds(150 * attempt));

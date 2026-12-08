@@ -57,10 +57,12 @@ public sealed partial class SplashWindow : Window
         var displayVersion = plus >= 0 ? version[..plus] : version;
         var buildMeta = plus >= 0 ? version[(plus + 1)..] : null;
 
-        VersionText.Text = $"Wersja {displayVersion}";
-        BuildText.Text = !string.IsNullOrWhiteSpace(buildMeta)
-            ? $"Build {buildMeta}"
-            : $"Build {fileVersion ?? assemblyVersion?.ToString() ?? displayVersion}";
+        VersionText.Text = L.Format("splash.version", ("version", displayVersion));
+        BuildText.Text = L.Format(
+            "splash.build",
+            ("build", !string.IsNullOrWhiteSpace(buildMeta)
+                ? buildMeta
+                : fileVersion ?? assemblyVersion?.ToString() ?? displayVersion));
     }
 
     private void OnActivatedOnce(object sender, WindowActivatedEventArgs args)
@@ -166,7 +168,7 @@ public sealed partial class SplashWindow : Window
         }
 
         _started = true;
-        StatusText.Text = "Ładowanie…";
+        StatusText.Text = L.Get("splash.loading");
         await PrepareLayeredRevealAsync();
         StartRevealAnimation();
     }
@@ -337,7 +339,7 @@ public sealed partial class SplashWindow : Window
     {
         if (_blurLayer is null)
         {
-            StatusText.Text = "Ładowanie…";
+            StatusText.Text = L.Get("splash.loading");
             return;
         }
 
@@ -365,7 +367,7 @@ public sealed partial class SplashWindow : Window
         _sharpLayer?.SetOpacity(255);
         _blurLayer?.SetOpacity(0);
         ShowLiveSplash();
-        StatusText.Text = "Gotowe";
+        StatusText.Text = L.Get("splash.ready");
 
         await Task.Delay(HoldAfterReveal);
         FinishSplash();

@@ -45,27 +45,21 @@ public sealed class OperatorSessionService : IOperatorSession, IDisposable
 
     public Task<bool> TryUnlockAsync(CancellationToken cancellationToken = default)
     {
+        // CredUI must run on the UI STA that owns OwnerHwnd — Task.Run (MTA) causes RPC_E_WRONG_THREAD.
         cancellationToken.ThrowIfCancellationRequested();
-        var hwnd = OwnerHwnd;
-        return Task.Run(
-            () =>
+        if (!WindowsCredentialPrompt.TryAuthenticateAdministrator(OwnerHwnd, out var error, out var code))
+        {
+            if (!string.IsNullOrWhiteSpace(error))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!WindowsCredentialPrompt.TryAuthenticateAdministrator(hwnd, out var error))
-                {
-                    if (!string.IsNullOrWhiteSpace(error))
-                    {
-                        throw new HostOperationException(error);
-                    }
+                throw new HostOperationException(error, code);
+            }
 
-                    return false;
-                }
+            return Task.FromResult(false);
+        }
 
-                SetMode(AppAccessMode.Operator);
-                NoteActivity();
-                return true;
-            },
-            cancellationToken);
+        SetMode(AppAccessMode.Operator);
+        NoteActivity();
+        return Task.FromResult(true);
     }
 
     public bool CanUnlockBecauseProcessIsElevated
@@ -82,8 +76,7 @@ public sealed class OperatorSessionService : IOperatorSession, IDisposable
     {
         if (!CanUnlockBecauseProcessIsElevated)
         {
-            throw new HostOperationException(
-                "Proces nie działa jako administrator — odblokowanie bez hasła jest niedostępne.");
+            throw new HostOperationException(L.Get("security.operator.notelevated"));
         }
 
         SetMode(AppAccessMode.Operator);
@@ -109,8 +102,7 @@ public sealed class OperatorSessionService : IOperatorSession, IDisposable
     {
         if (!IsOperator)
         {
-            throw new HostOperationException(
-                "Tryb podglądu — odblokuj tryb operatora (uprawnienia administratora), aby wykonać tę operację.");
+            throw new HostOperationException(L.Get("security.operator.viewer"));
         }
 
         NoteActivity();

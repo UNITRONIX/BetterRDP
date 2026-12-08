@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    name: Build Setup and publish release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Read version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $file = (Get-Content VERSION -Raw).Trim()
+          if ($tag -ne "v$file") {
+            throw "Tag $tag does not match VERSION file ($file). Bump VERSION / csproj / iss / build-installer fallback before tagging."
+          }
+          Write-Host "Release version $file"
+          "version=$file" >> $env:GITHUB_OUTPUT
+      - name: Build native session engine
+        shell: pwsh
+        run: ./native/BetterRDP.SessionEngine/build.ps1
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Publish host and build Setup EXE
+        shell: pwsh
+        env:
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: |
+          ./scripts/build-installer.ps1 -Version "${{ steps.ver.outputs.version }}" -SkipNative
+          $setup = Get-ChildItem artifacts/setup/BetterRDP-Setup-*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $setup) { throw "Setup EXE missing" }
+          Write-Host "Installer: $($setup.FullName)"
+      - name: Create GitHub Release with Setup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          $tag = "${{ github.ref_name }}"
+          $setup = Get-ChildItem artifacts/setup/BetterRDP-Setup-$version.exe | Select-Object -First 1
+          if (-not $setup) { throw "Expected artifacts/setup/BetterRDP-Setup-$version.exe" }
+          $notes = @"
+          ## BetterRDP $version
+
+          Installer built by GitHub Actions (self-contained host + native session engine + Inno Setup).
+
+          Download **BetterRDP-Setup-$version.exe**, run elevated, and follow the wizard.
+          "@
+          gh release create $tag `
+            --title "BetterRDP $version" `
+            --notes $notes `
+            $setup.FullName

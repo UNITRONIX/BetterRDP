@@ -75,6 +75,12 @@ public sealed class SessionHostEngine : ISessionHostEngine
             }
         }
 
+        var patchesApplied = false;
+        if (EngineLayout.IsOurServiceDll(serviceDll) && iniPath is not null)
+        {
+            patchesApplied = ReadPatchesApplied(iniPath);
+        }
+
         var status = Evaluate(
             serviceDll,
             linkedDllExists,
@@ -84,7 +90,8 @@ public sealed class SessionHostEngine : ISessionHostEngine
             iniText,
             TermService.IsRunning(),
             windowsRestored,
-            collision);
+            collision,
+            patchesApplied);
 
         return AttachIntegrity(status, filesOnDisk);
     }
@@ -93,7 +100,7 @@ public sealed class SessionHostEngine : ISessionHostEngine
     {
         if (!filesOnDisk)
         {
-            return status with { Integrity = "Brak plików silnika" };
+            return status with { Integrity = L.Get("engine.files.none") };
         }
 
         try
@@ -129,7 +136,7 @@ public sealed class SessionHostEngine : ISessionHostEngine
         {
             return status with
             {
-                Integrity = "Nie udało się sprawdzić: " + exception.Message,
+                Integrity = L.Format("engine.integrity.checkfailed", ("detail", exception.Message)),
                 Health = status.Health == EngineHealth.Healthy ? EngineHealth.Degraded : status.Health
             };
         }
@@ -145,21 +152,22 @@ public sealed class SessionHostEngine : ISessionHostEngine
         string? iniText,
         bool termServiceRunning,
         bool windowsStateRestored = false,
-        EngineCollisionReport? collision = null)
+        EngineCollisionReport? collision = null,
+        bool patchesApplied = false)
     {
         collision ??= EngineCollisionReport.Empty;
         var healthParts = new List<string>
         {
-            termServiceRunning ? "TermService: OK" : "TermService: zatrzymany",
+            termServiceRunning ? L.Get("engine.health.termservice.ok") : L.Get("engine.health.termservice.stopped"),
         };
 
         if (collision.HasBlocking && !EngineLayout.IsOurServiceDll(serviceDll))
         {
-            healthParts.Add("Kolizja: blokująca");
+            healthParts.Add(L.Get("engine.health.collision.blocking"));
             healthParts.AddRange(collision.Findings.Select(f => f.Message));
             return new EngineStatus(
                 EngineCapability.Conflicted,
-                "Wykryto kolizję z innym wrapperem / patchem termsrv — BetterRDP nie przejmuje limitu sesji. Odinstaluj konflikt przed Instalacją/Włączeniem.",
+                L.Get("engine.status.conflict.blocking"),
                 termsrvVersion,
                 EngineHealth.Unhealthy,
                 string.Join(" · ", healthParts),
@@ -176,14 +184,14 @@ public sealed class SessionHostEngine : ISessionHostEngine
                 var foreign = TermsrvCollisionScanner.ClassifyServiceDll(serviceDll)
                     ?? new EngineCollisionFinding(
                         "foreign-servicedll",
-                        $"Obcy ServiceDll: {serviceDll}",
+                        L.Format("engine.finding.foreignplain", ("path", serviceDll)),
                         EngineCollisionSeverity.Blocking);
                 var report = new EngineCollisionReport([foreign]);
-                healthParts.Add("ServiceDll: obcy wrapper");
-                healthParts.Add("Stan Windows: nieprzywrócony");
+                healthParts.Add(L.Get("engine.health.servicedll.foreign"));
+                healthParts.Add(L.Get("engine.health.windows.notrestored"));
                 return new EngineStatus(
                     EngineCapability.Conflicted,
-                    "TermService używa innego wrappera — BetterRDP nie przejmuje limitu sesji.",
+                    L.Get("engine.status.conflict.foreign"),
                     termsrvVersion,
                     EngineHealth.Unhealthy,
                     string.Join(" · ", healthParts),
@@ -192,14 +200,16 @@ public sealed class SessionHostEngine : ISessionHostEngine
                     Collision: report);
             }
 
-            healthParts.Add("ServiceDll: termsrv (stock)");
-            healthParts.Add(windowsStateRestored ? "Stan Windows: przywrócony" : "Stan Windows: stock (bez zrzutu)");
+            healthParts.Add(L.Get("engine.health.servicedll.stock"));
+            healthParts.Add(windowsStateRestored
+                ? L.Get("engine.health.windows.restored")
+                : L.Get("engine.health.windows.stock"));
             AppendCollisionHints(healthParts, collision);
 
             if (engineFilesOnDisk)
             {
-                healthParts.Add("Pliki silnika: zachowane");
-                healthParts.Add("Limit sesji: Windows (1)");
+                healthParts.Add(L.Get("engine.health.files.kept"));
+                healthParts.Add(L.Get("engine.health.limit.windows"));
                 var buildHint = BuildSupportHint(iniText, termsrvVersion);
                 if (buildHint is not null)
                 {
@@ -210,8 +220,8 @@ public sealed class SessionHostEngine : ISessionHostEngine
                 return new EngineStatus(
                     EngineCapability.Disabled,
                     collision.HasWarningOnly
-                        ? "Silnik wyłączony (bezpieczny WU), ale wykryto pozostałości innego wrappera — rozważ ich usunięcie."
-                        : "Silnik wyłączony — przywrócono oryginalny ServiceDll (termsrv). Limit jednej sesji obowiązuje; bezpieczne dla Windows Update.",
+                        ? L.Get("engine.status.disabled.leftover")
+                        : L.Get("engine.status.disabled.restored"),
                     termsrvVersion,
                     health,
                     string.Join(" · ", healthParts),
@@ -220,13 +230,13 @@ public sealed class SessionHostEngine : ISessionHostEngine
                     Collision: collision);
             }
 
-            healthParts.Add("Pliki silnika: brak");
-            healthParts.Add("Limit sesji: Windows (1)");
+            healthParts.Add(L.Get("engine.health.files.absent"));
+            healthParts.Add(L.Get("engine.health.limit.windows"));
             return new EngineStatus(
                 EngineCapability.NotInstalled,
                 collision.HasWarningOnly
-                    ? "Silnik BetterRDP nie jest zainstalowany. Wykryto pozostałości innego wrappera — odinstaluj je przed instalacją BetterRDP."
-                    : "Silnik BetterRDP nie jest zainstalowany. Obowiązuje systemowy limit jednej sesji.",
+                    ? L.Get("engine.status.notinstalled.leftover")
+                    : L.Get("engine.status.notinstalled"),
                 termsrvVersion,
                 collision.HasWarningOnly ? EngineHealth.Degraded : EngineHealth.Unhealthy,
                 string.Join(" · ", healthParts),
@@ -235,17 +245,19 @@ public sealed class SessionHostEngine : ISessionHostEngine
                 Collision: collision);
         }
 
-        healthParts.Add("ServiceDll: BetterRDP");
-        healthParts.Add("Limit sesji: wyłączony");
-        healthParts.Add("Stan Windows: zmodyfikowany");
+        healthParts.Add(L.Get("engine.health.servicedll.betterrdp"));
+        healthParts.Add(patchesApplied
+            ? L.Get("engine.health.limit.lifted")
+            : L.Get("engine.health.limit.windows"));
+        healthParts.Add(L.Get("engine.health.windows.modified"));
         AppendCollisionHints(healthParts, collision);
 
         if (!linkedEngineDllExists)
         {
-            healthParts.Add("DLL: brak");
+            healthParts.Add(L.Get("engine.health.dll.missing"));
             return new EngineStatus(
                 EngineCapability.NotInstalled,
-                "ServiceDll wskazuje na BetterRDP.SessionEngine.dll, ale plik nie istnieje.",
+                L.Get("engine.status.dllmissing"),
                 termsrvVersion,
                 EngineHealth.Unhealthy,
                 string.Join(" · ", healthParts),
@@ -254,23 +266,23 @@ public sealed class SessionHostEngine : ISessionHostEngine
                 Collision: collision);
         }
 
-        healthParts.Add("DLL: OK");
+        healthParts.Add(L.Get("engine.health.dll.ok"));
 
         if (string.IsNullOrWhiteSpace(iniPath) || iniText is null)
         {
-            healthParts.Add("INI: brak");
+            healthParts.Add(L.Get("engine.health.ini.missing"));
             return new EngineStatus(
                 EngineCapability.Unsupported,
-                "Znaleziono wrapper silnika, ale brak albo nieczytelny plik BetterRDP.SessionEngine.ini obok DLL.",
+                L.Get("engine.status.ini.missing"),
                 termsrvVersion,
                 ResolveHealth(termServiceRunning, collision, healthyWhenOk: false),
                 string.Join(" · ", healthParts),
-                SessionLimitLifted: true,
+                SessionLimitLifted: false,
                 WindowsStateRestored: false,
                 Collision: collision);
         }
 
-        healthParts.Add("INI: OK");
+        healthParts.Add(L.Get("engine.health.ini.ok"));
 
         EngineIniCatalog catalog;
         try
@@ -279,54 +291,60 @@ public sealed class SessionHostEngine : ISessionHostEngine
         }
         catch (Exception exception)
         {
-            healthParts.Add("INI: błąd");
+            healthParts.Add(L.Get("engine.health.ini.error"));
             return new EngineStatus(
                 EngineCapability.Unsupported,
-                $"Nie udało się odczytać INI silnika: {exception.Message}",
+                L.Format("engine.status.ini.readfailed", ("detail", exception.Message)),
                 termsrvVersion,
                 ResolveHealth(termServiceRunning, collision, healthyWhenOk: false),
                 string.Join(" · ", healthParts),
-                SessionLimitLifted: true,
+                SessionLimitLifted: false,
                 WindowsStateRestored: false,
                 Collision: collision);
         }
 
         if (string.IsNullOrWhiteSpace(termsrvVersion))
         {
-            healthParts.Add("Build: nieznany");
+            healthParts.Add(L.Get("engine.health.build.unknown"));
             return new EngineStatus(
                 EngineCapability.Unsupported,
-                "Nie udało się odczytać wersji termsrv.dll.",
+                L.Get("engine.status.termsrv.version"),
                 termsrvVersion,
                 ResolveHealth(termServiceRunning, collision, healthyWhenOk: false),
                 string.Join(" · ", healthParts),
-                SessionLimitLifted: true,
+                SessionLimitLifted: false,
                 WindowsStateRestored: false,
                 Collision: collision);
         }
 
-        if (!catalog.Supports(termsrvVersion))
+        if (!patchesApplied)
         {
-            healthParts.Add($"Build: brak sekcji {termsrvVersion}");
+            var covered = catalog.Supports(termsrvVersion);
+            healthParts.Add(covered
+                ? L.Format("engine.health.build.notapplied", ("version", termsrvVersion))
+                : L.Format("engine.health.build.nosection", ("version", termsrvVersion)));
             return new EngineStatus(
                 EngineCapability.Unsupported,
-                $"Build nieobsługiwany: termsrv.dll {termsrvVersion} nie ma sekcji w INI silnika. Wyłącz silnik przed Windows Update, uzupełnij INI, potem włącz ponownie.",
+                covered
+                    ? L.Format("engine.status.unsupported.memory", ("version", termsrvVersion))
+                    : L.Format("engine.status.unsupported.section", ("version", termsrvVersion)),
                 termsrvVersion,
                 ResolveHealth(termServiceRunning, collision, healthyWhenOk: false),
                 string.Join(" · ", healthParts),
-                SessionLimitLifted: true,
+                SessionLimitLifted: false,
                 WindowsStateRestored: false,
-                Collision: collision);
+                Collision: collision,
+                ReasonCode: covered ? "patch-not-in-memory" : "missing-ini-section");
         }
 
-        healthParts.Add($"Build: {termsrvVersion}");
+        healthParts.Add(L.Format("engine.health.build.version", ("version", termsrvVersion)));
         return new EngineStatus(
             EngineCapability.Ready,
             termServiceRunning
                 ? collision.HasWarningOnly
-                    ? $"Silnik włączony (termsrv {termsrvVersion}), ale wykryto pozostałości innego wrappera."
-                    : $"Silnik włączony — limit jednej sesji wyłączony (termsrv {termsrvVersion})."
-                : $"Silnik podpięty dla termsrv {termsrvVersion}, ale TermService nie działa.",
+                    ? L.Format("engine.status.ready.leftover", ("version", termsrvVersion))
+                    : L.Format("engine.status.ready", ("version", termsrvVersion))
+                : L.Format("engine.status.ready.stopped", ("version", termsrvVersion)),
             termsrvVersion,
             ResolveHealth(termServiceRunning, collision, healthyWhenOk: true),
             string.Join(" · ", healthParts),
@@ -338,13 +356,13 @@ public sealed class SessionHostEngine : ISessionHostEngine
     private void Install(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        EnsureNoCollisions(blockingOnly: true);
+        PrepareWindowsForInstall();
         EngineHardening.EnsureSafeToDeploy(EngineLayout.PayloadEngineDirectory(_payloadRoot));
+        WipeInstalledEnginePayloadKeepingStockSnapshot();
         DeployPayload(cancellationToken);
+        EngineDirectoryAcl.Apply(EngineLayout.ProgramFilesEngineDirectory);
         CaptureOriginalWindowsStateIfNeeded();
-        PointServiceDllAtEngine();
-        TermService.Restart();
-        VerifyEngineLinked();
+        LinkEngineAndVerifyOrRollback();
     }
 
     private void Uninstall(CancellationToken cancellationToken)
@@ -355,17 +373,19 @@ public sealed class SessionHostEngine : ISessionHostEngine
             && !TermServiceDllConfig.IsStockTermsrv(current)
             && !string.IsNullOrWhiteSpace(current))
         {
-            throw new HostOperationException("ServiceDll nie wskazuje na silnik BetterRDP — odinstalowanie przerwane.");
+            throw new HostOperationException(
+                L.Get("engine.uninstall.foreign"),
+                HostErrorCodes.EngineUninstall);
         }
 
-        if (EngineLayout.IsOurServiceDll(current) || !TermServiceDllConfig.IsStockTermsrv(current))
+        if (EngineLayout.IsOurServiceDll(current))
         {
-            RestoreOriginalWindowsStateAndVerify();
+            RestoreStockWindowsAndVerify();
         }
         else if (!TermService.IsRunning())
         {
             TermService.Restart();
-            VerifyWindowsRestored();
+            VerifyStockWindows();
         }
 
         TryDeleteEngineFiles();
@@ -374,18 +394,17 @@ public sealed class SessionHostEngine : ISessionHostEngine
     private void Enable(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        EnsureNoCollisions(blockingOnly: true);
+        PrepareWindowsForInstall();
 
         if (!EngineFilesPresent(EngineLayout.ProgramFilesEngineDirectory))
         {
-            throw new HostOperationException(
-                "Brak plików silnika w Program Files. Najpierw użyj Zainstaluj.");
+            throw new HostOperationException(L.Get("engine.enable.missingfiles"));
         }
 
         if (!File.Exists(EngineLayout.ProgramFilesDllPath)
             || !File.Exists(EngineLayout.ProgramFilesIniPath))
         {
-            throw new HostOperationException("Niekompletna instalacja silnika (DLL/INI). Zainstaluj ponownie.");
+            throw new HostOperationException(L.Get("engine.enable.incomplete"));
         }
 
         var payloadDir = EngineLayout.PayloadEngineDirectory(_payloadRoot);
@@ -404,9 +423,38 @@ public sealed class SessionHostEngine : ISessionHostEngine
         }
 
         CaptureOriginalWindowsStateIfNeeded();
+        LinkEngineAndVerifyOrRollback();
+    }
+
+    private void LinkEngineAndVerifyOrRollback()
+    {
         PointServiceDllAtEngine();
-        TermService.Restart();
-        VerifyEngineLinked();
+        try
+        {
+            TermService.Restart();
+            VerifyEngineLinked();
+        }
+        catch (Exception exception)
+        {
+            try
+            {
+                TermServiceDllConfig.RestoreDefaultTermsrv();
+                TermService.Restart();
+            }
+            catch (Exception restoreException)
+            {
+                throw new HostOperationException(
+                    L.Format(
+                        "engine.link.restorefailed",
+                        ("detail", exception.Message),
+                        ("expected", restoreException.Message)),
+                    exception);
+            }
+
+            throw new HostOperationException(
+                L.Format("engine.link.startfailed", ("detail", exception.Message)),
+                exception);
+        }
     }
 
     private void Disable(CancellationToken cancellationToken)
@@ -427,41 +475,157 @@ public sealed class SessionHostEngine : ISessionHostEngine
                 return;
             }
 
-            throw new HostOperationException("ServiceDll nie wskazuje na silnik BetterRDP — wyłączenie przerwane.");
+            throw new HostOperationException(L.Get("engine.disable.notours"));
         }
 
         RestoreOriginalWindowsStateAndVerify();
     }
 
-    private void CaptureOriginalWindowsStateIfNeeded()
+    private void PrepareWindowsForInstall()
     {
-        var current = TermServiceDllConfig.ReadServiceDll();
-        if (EngineLayout.IsOurServiceDll(current))
-        {
-            // Already on engine — keep existing snapshot if any.
-            if (_stateStore.TryLoad() is not null)
-            {
-                return;
-            }
+        var report = TermsrvCollisionScanner.Scan();
+        ThrowIfTermsrvUnsafe(report);
 
-            // Missing snapshot while already linked: synthesize stock default for later restore.
-            _stateStore.Save(WindowsHostStateSnapshot.CreateDefault());
+        if (report.Findings.Any(f =>
+                f.Severity == EngineCollisionSeverity.Blocking
+                && string.Equals(f.Code, "foreign-servicedll", StringComparison.Ordinal)))
+        {
+            TermService.StopForFileReplace();
+            TermServiceDllConfig.RestoreDefaultTermsrv();
+            TermService.EnsureRunning();
+            var current = TermServiceDllConfig.ReadServiceDll();
+            if (!TermServiceDllConfig.IsStockTermsrv(current))
+            {
+                throw new HostOperationException(
+                    L.Format("engine.prepare.stockfailed", ("current", current)));
+            }
+        }
+
+        ForeignWrapperCleanup.TryRemoveWarningLeftovers(TermsrvCollisionScanner.Scan());
+
+        report = TermsrvCollisionScanner.Scan();
+        ThrowIfTermsrvUnsafe(report);
+        if (report.HasBlocking)
+        {
+            throw new HostOperationException(
+                L.Format("engine.prepare.collision", ("detail", report.Summary)));
+        }
+    }
+
+    private static void ThrowIfTermsrvUnsafe(EngineCollisionReport report)
+    {
+        var unsafeTermsrv = report.Findings.Any(f =>
+            f.Code is "termsrv-missing" or "termsrv-untrusted" or "termsrv-backup");
+        if (!unsafeTermsrv)
+        {
             return;
         }
 
-        // First time leaving stock Windows: remember exact ServiceDll (+ kind).
-        if (_stateStore.TryLoad() is null)
+        throw new HostOperationException(
+            L.Format("engine.prepare.unsafe", ("detail", report.Summary)),
+            HostErrorCodes.EnginePayload);
+    }
+
+    private void WipeInstalledEnginePayloadKeepingStockSnapshot()
+    {
+        var dir = EngineLayout.ProgramFilesEngineDirectory;
+        if (!Directory.Exists(dir))
         {
-            _stateStore.Save(TermServiceDllConfig.CaptureCurrent());
+            return;
         }
+
+        var current = TermServiceDllConfig.ReadServiceDll();
+        if (EngineLayout.IsOurServiceDll(current))
+        {
+            TermService.StopForFileReplace();
+        }
+
+        var snapshot = _stateStore.TryLoad();
+        var keepState = snapshot is not null && TermServiceDllConfig.IsStockTermsrv(snapshot.ServiceDll);
+        foreach (var name in new[]
+                 {
+                     EngineLayout.DllFileName,
+                     EngineLayout.IniFileName,
+                     EngineLayout.IntegrityFileName,
+                     "NOTICE"
+                 })
+        {
+            var path = Path.Combine(dir, name);
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            DiskPatchGuard.EnsureNotTermsrvOnDisk(path, "wipe");
+            File.Delete(path);
+        }
+
+        if (!keepState)
+        {
+            try
+            {
+                _stateStore.Delete();
+            }
+            catch (HostOperationException)
+            {
+                // Missing or locked snapshot must not block a fresh deploy.
+            }
+        }
+    }
+
+    private void CaptureOriginalWindowsStateIfNeeded()
+    {
+        var existing = _stateStore.TryLoad();
+        if (existing is not null && !TermServiceDllConfig.IsStockTermsrv(existing.ServiceDll))
+        {
+            _stateStore.Delete();
+            existing = null;
+        }
+
+        if (existing is not null)
+        {
+            return;
+        }
+
+        var current = TermServiceDllConfig.ReadServiceDll();
+        _stateStore.Save(TermServiceDllConfig.IsStockTermsrv(current)
+            ? TermServiceDllConfig.CaptureCurrent()
+            : WindowsHostStateSnapshot.CreateDefault());
+    }
+
+    private void RestoreStockWindowsAndVerify()
+    {
+        TermServiceDllConfig.RestoreDefaultTermsrv();
+        TermService.Restart();
+        VerifyStockWindows();
     }
 
     private void RestoreOriginalWindowsStateAndVerify()
     {
-        var snapshot = _stateStore.TryLoad() ?? WindowsHostStateSnapshot.CreateDefault();
+        var snapshot = _stateStore.TryLoad();
+        if (snapshot is null || !TermServiceDllConfig.IsStockTermsrv(snapshot.ServiceDll))
+        {
+            snapshot = WindowsHostStateSnapshot.CreateDefault();
+        }
+
         TermServiceDllConfig.RestoreFromSnapshot(snapshot);
         TermService.Restart();
         VerifyWindowsRestored(snapshot);
+    }
+
+    private static void VerifyStockWindows()
+    {
+        var current = TermServiceDllConfig.ReadServiceDll();
+        if (!TermServiceDllConfig.IsStockTermsrv(current) || EngineLayout.IsOurServiceDll(current))
+        {
+            throw new HostOperationException(
+                L.Format("engine.verify.stockmismatch", ("current", current)));
+        }
+
+        if (!TermService.IsRunning())
+        {
+            throw new HostOperationException(L.Get("engine.verify.stockstopped"));
+        }
     }
 
     private void VerifyWindowsRestored(WindowsHostStateSnapshot? snapshot = null)
@@ -471,17 +635,20 @@ public sealed class SessionHostEngine : ISessionHostEngine
         if (!TermServiceDllConfig.MatchesSnapshot(current, snapshot))
         {
             throw new HostOperationException(
-                $"Przywracanie nie powiodło się: ServiceDll to „{current}”, oczekiwano „{snapshot.ServiceDll}”.");
+                L.Format(
+                    "engine.verify.snapshotmismatch",
+                    ("current", current),
+                    ("expected", snapshot.ServiceDll)));
         }
 
         if (EngineLayout.IsOurServiceDll(current))
         {
-            throw new HostOperationException("Przywracanie nie powiodło się: ServiceDll nadal wskazuje na silnik BetterRDP.");
+            throw new HostOperationException(L.Get("engine.verify.stillours"));
         }
 
         if (!TermService.IsRunning())
         {
-            throw new HostOperationException("Przywrócono ServiceDll, ale TermService nie działa.");
+            throw new HostOperationException(L.Get("engine.verify.restoredstopped"));
         }
     }
 
@@ -491,12 +658,12 @@ public sealed class SessionHostEngine : ISessionHostEngine
         if (!EngineLayout.IsOurServiceDll(current))
         {
             throw new HostOperationException(
-                $"ServiceDll nie wskazuje na silnik BetterRDP po instalacji (jest: {current}).");
+                L.Format("engine.verify.notlinked", ("current", current)));
         }
 
         if (!TermService.IsRunning())
         {
-            throw new HostOperationException("Silnik podpięty, ale TermService nie działa.");
+            throw new HostOperationException(L.Get("engine.verify.linkedstopped"));
         }
     }
 
@@ -508,13 +675,13 @@ public sealed class SessionHostEngine : ISessionHostEngine
         if (!File.Exists(payloadDll))
         {
             throw new HostOperationException(
-                $"Brak {EngineLayout.DllFileName} w folderze Engine obok BetterRDP.exe. Zbuduj natywny silnik (native\\BetterRDP.SessionEngine\\build.ps1) i opublikuj ponownie.");
+                L.Format("engine.deploy.missingdll", ("name", EngineLayout.DllFileName)));
         }
 
         if (!File.Exists(payloadIni))
         {
             throw new HostOperationException(
-                $"Brak {EngineLayout.IniFileName} w folderze Engine obok BetterRDP.exe.");
+                L.Format("engine.deploy.missingini", ("name", EngineLayout.IniFileName)));
         }
 
         DiskPatchGuard.EnsureNotTermsrvOnDisk(payloadDll, "deploy");
@@ -573,8 +740,7 @@ public sealed class SessionHostEngine : ISessionHostEngine
         if (blockingOnly ? report.HasBlocking : report.HasAny)
         {
             throw new HostOperationException(
-                "Kolizja z innym patchiem / RDP wrapperem: " + report.Summary
-                + " Odinstaluj konflikt, potem spróbuj ponownie.");
+                L.Format("engine.collision.blocked", ("detail", report.Summary)));
         }
     }
 
@@ -613,11 +779,13 @@ public sealed class SessionHostEngine : ISessionHostEngine
     {
         if (!collision.HasAny)
         {
-            healthParts.Add("Kolizje: brak");
+            healthParts.Add(L.Get("engine.health.collision.none"));
             return;
         }
 
-        healthParts.Add(collision.HasBlocking ? "Kolizja: blokująca" : "Kolizja: ostrzeżenie");
+        healthParts.Add(collision.HasBlocking
+            ? L.Get("engine.health.collision.blocking")
+            : L.Get("engine.health.collision.warning"));
         foreach (var finding in collision.Findings.Take(3))
         {
             healthParts.Add(finding.Message);
@@ -644,6 +812,30 @@ public sealed class SessionHostEngine : ISessionHostEngine
         return healthyWhenOk ? EngineHealth.Healthy : EngineHealth.Degraded;
     }
 
+    private static bool ReadPatchesApplied(string iniPath)
+    {
+        var directory = Path.GetDirectoryName(iniPath);
+        if (string.IsNullOrEmpty(directory))
+        {
+            return false;
+        }
+
+        var path = Path.Combine(directory, EngineLayout.ApplyFileName);
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            return EngineApplyResult.IsApplied(File.ReadAllText(path));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static string? BuildSupportHint(string? iniText, string? termsrvVersion)
     {
         if (string.IsNullOrWhiteSpace(iniText) || string.IsNullOrWhiteSpace(termsrvVersion))
@@ -655,12 +847,12 @@ public sealed class SessionHostEngine : ISessionHostEngine
         {
             var catalog = EngineIniCatalog.Parse(iniText);
             return catalog.Supports(termsrvVersion)
-                ? $"Build: {termsrvVersion} (OK po włączeniu)"
-                : $"Build: brak sekcji {termsrvVersion}";
+                ? L.Format("engine.health.build.ready", ("version", termsrvVersion))
+                : L.Format("engine.health.build.nosection", ("version", termsrvVersion));
         }
         catch
         {
-            return "INI: błąd";
+            return L.Get("engine.health.ini.error");
         }
     }
 }

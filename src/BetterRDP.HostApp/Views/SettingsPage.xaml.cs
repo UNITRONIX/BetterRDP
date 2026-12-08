@@ -1,3 +1,4 @@
+using BetterRDP.Core.Localization;
 using BetterRDP.Core.Models;
 using BetterRDP.HostApp.ViewModels;
 using Microsoft.UI.Xaml;
@@ -26,6 +27,9 @@ public sealed partial class SettingsPage : Page
         StartupToggle.IsOn = ViewModel.LaunchAtStartup;
         TrayNotificationsToggle.IsOn = ViewModel.TrayNotificationsEnabled;
         PortBox.Value = ViewModel.Port;
+        LanguageBox.ItemsSource = ViewModel.Languages;
+        LanguageBox.SelectedItem = ViewModel.Languages.FirstOrDefault(language =>
+            string.Equals(language.Id, ViewModel.Language, StringComparison.OrdinalIgnoreCase));
         ThemeBox.SelectedIndex = ViewModel.Theme switch
         {
             AppTheme.Light => 1,
@@ -59,6 +63,14 @@ public sealed partial class SettingsPage : Page
         }
 
         ViewModel.UpdateStartup(StartupToggle.IsOn);
+        if (StartupToggle.IsOn == ViewModel.LaunchAtStartup)
+        {
+            return;
+        }
+
+        _loading = true;
+        StartupToggle.IsOn = ViewModel.LaunchAtStartup;
+        _loading = false;
     }
 
     private void TrayNotificationsToggle_Toggled(object sender, RoutedEventArgs e)
@@ -69,6 +81,21 @@ public sealed partial class SettingsPage : Page
         }
 
         ViewModel.UpdateTrayNotifications(TrayNotificationsToggle.IsOn);
+    }
+
+    private void LanguageBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || LanguageBox.SelectedItem is not LanguageInfo language)
+        {
+            return;
+        }
+
+        if (string.Equals(language.Id, ViewModel.Language, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        ViewModel.UpdateLanguage(language.Id);
     }
 
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -106,10 +133,10 @@ public sealed partial class SettingsPage : Page
     {
         var dialog = new ContentDialog
         {
-            Title = "Zrestartować Pulpit zdalny?",
-            Content = "Aktywne połączenia RDP zostaną przerwane.",
-            PrimaryButtonText = "Restart",
-            CloseButtonText = "Anuluj",
+            Title = L.Get("settings.dialog.restart.title"),
+            Content = L.Get("settings.dialog.restart.body"),
+            PrimaryButtonText = L.Get("settings.dialog.restart.confirm"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot
         };

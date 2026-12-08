@@ -17,7 +17,7 @@ public sealed class WtsSessionMonitor : ISessionMonitor
             cancellationToken.ThrowIfCancellationRequested();
             if (!WtsNative.WTSDisconnectSession(WtsNative.CurrentServer, sessionId, false))
             {
-                throw Win32("Rozłączenie sesji");
+                throw Win32(L.Get("wts.op.disconnect"));
             }
         }, cancellationToken);
 
@@ -27,7 +27,7 @@ public sealed class WtsSessionMonitor : ISessionMonitor
             cancellationToken.ThrowIfCancellationRequested();
             if (!WtsNative.WTSLogoffSession(WtsNative.CurrentServer, sessionId, false))
             {
-                throw Win32("Wylogowanie sesji");
+                throw Win32(L.Get("wts.op.logoff"));
             }
         }, cancellationToken);
 
@@ -37,7 +37,7 @@ public sealed class WtsSessionMonitor : ISessionMonitor
             cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(text))
             {
-                throw new HostOperationException("Treść wiadomości jest pusta.");
+                throw new HostOperationException(L.Get("wts.message.empty"));
             }
 
             title = string.IsNullOrWhiteSpace(title) ? "BetterRDP" : title.Trim();
@@ -54,7 +54,7 @@ public sealed class WtsSessionMonitor : ISessionMonitor
                     out _,
                     false))
             {
-                throw Win32("Wysłanie wiadomości");
+                throw Win32(L.Get("wts.op.send"));
             }
         }, cancellationToken);
 
@@ -68,7 +68,7 @@ public sealed class WtsSessionMonitor : ISessionMonitor
                 out var buffer,
                 out var count))
         {
-            throw Win32("Wyliczenie sesji");
+            throw Win32(L.Get("wts.op.enumerate"));
         }
 
         try
@@ -179,5 +179,8 @@ public sealed class WtsSessionMonitor : ISessionMonitor
     }
 
     private static HostOperationException Win32(string operation)
-        => new($"{operation} nie powiodło się (Win32 {Marshal.GetLastWin32Error()}).");
+        => new(L.Format(
+            "wts.win32.failed",
+            ("operation", operation),
+            ("status", Marshal.GetLastWin32Error())));
 }

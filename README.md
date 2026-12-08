@@ -22,7 +22,7 @@ BetterRDP makes **multiple simultaneous Remote Desktop sessions** possible on **
 
 The desktop app in [`src/BetterRDP.HostApp`](src/BetterRDP.HostApp) is installed on the multi-user workstation. Connecting PCs use the built-in Remote Desktop client and do not install BetterRDP.
 
-Admin deployment (install, Pro requirements, troubleshooting): [docs/ADMIN-DEPLOYMENT.md](docs/ADMIN-DEPLOYMENT.md). Architecture and the manual session checklist: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md).
+Admin deployment (install, Pro requirements, troubleshooting): [docs/ADMIN-DEPLOYMENT.md](docs/ADMIN-DEPLOYMENT.md). Architecture and the manual session checklist: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md). UI languages and how to add one: [docs/LANGUAGES.md](docs/LANGUAGES.md).
 
 ```powershell
 dotnet test BetterRDP.sln
@@ -33,7 +33,9 @@ powershell -File scripts/build-installer.ps1
 
 If the HostApp XamlCompiler fails locally with `WMC9999` on a Polish locale, use the invariant-globalization command in [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md#local-winui-build-wmc9999-on-pl-pl). CI is already covered.
 
-`scripts/build-installer.ps1` publishes the host and builds `artifacts/setup/BetterRDP-Setup-<version>.exe` (Inno Setup, UAC, Start Menu / optional desktop shortcut, optional logon autostart, Add/Remove Programs uninstall that restores stock `termsrv` if the engine was linked). Requires [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
+`scripts/build-installer.ps1` publishes the host and builds `artifacts/setup/BetterRDP-Setup-<version>.exe` (Inno Setup, UAC, Start Menu / optional desktop shortcut, optional Windows service autostart, Add/Remove Programs uninstall that restores stock `termsrv` if the engine was linked). Requires [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
+
+CI (`windows` job) builds the native engine, publishes the host, compiles the Setup EXE, and uploads a **BetterRDP-Setup** artifact on every push/PR to `dev`/`main`. Pushing a `v*` tag runs [Release](.github/workflows/release.yml), which attaches `BetterRDP-Setup-<version>.exe` to the GitHub Release (tag must match `VERSION`).
 
 The host app manages sessions, users, and connection files. The **Silnik** page installs the concurrent-session engine, safely enables/disables the session limit (stock `termsrv.dll` for Windows Update without deleting files), and shows Ready / Disabled / NotInstalled / Unsupported plus a health check. Native wrapper sources live under `native/BetterRDP.SessionEngine/`.
 

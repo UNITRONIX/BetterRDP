@@ -16,6 +16,7 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SatelliteResourceLanguages>en-US;pl-PL;de-DE;fr-FR;es-ES;pt-BR;it-IT;zh-CN</SatelliteResourceLanguages>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
@@ -23,7 +24,7 @@
     <ApplicationTitle>BetterRDP</ApplicationTitle>
     <Description>Panel administracyjny sesji RDP na stacji roboczej.</Description>
     <Company>UNITRONIX</Company>
-    <Version>0.1.3</Version>
+    <Version>0.1.5</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -50,7 +51,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\BetterRDP.Core\Localization\*.json" Link="Localization\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\BetterRDP.Core\BetterRDP.Core.csproj" />
     <ProjectReference Include="..\BetterRDP.WindowsHost\BetterRDP.WindowsHost.csproj" />
   </ItemGroup>
+
+  <Target Name="StageEnginePayload" AfterTargets="Build">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\scripts\stage-engine-payload.ps1&quot; -Destination &quot;$(OutputPath)Engine&quot;" />
+  </Target>
 </Project>

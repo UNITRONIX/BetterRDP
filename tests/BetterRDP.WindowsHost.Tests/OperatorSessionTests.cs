@@ -13,7 +13,7 @@ public sealed class OperatorSessionTests
         Assert.Equal(AppAccessMode.Viewer, session.Mode);
         Assert.False(session.IsOperator);
         var ex = Assert.Throws<HostOperationException>(() => session.EnsureOperator());
-        Assert.Contains("podglądu", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Viewer", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

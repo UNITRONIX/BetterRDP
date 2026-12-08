@@ -16,7 +16,7 @@
         <TitleBar
             x:Name="AppTitleBar"
             Title="BetterRDP"
-            Subtitle="Stacja robocza">
+            Subtitle="">
             <TitleBar.IconSource>
                 <ImageIconSource ImageSource="ms-appx:///Assets/AppIcon.png" />
             </TitleBar.IconSource>
@@ -26,7 +26,7 @@
             x:Name="Nav"
             Grid.Row="1"
             IsBackButtonVisible="Collapsed"
-            IsSettingsVisible="True"
+            IsSettingsVisible="False"
             IsTitleBarAutoPaddingEnabled="False"
             OpenPaneLength="212"
             PaneDisplayMode="Left"
@@ -40,7 +40,8 @@
                         FontSize="12"
                         Opacity="0.7"
                         Text="{x:Bind Operator.ModeHint, Mode=OneWay}"
-                        TextWrapping="Wrap" />
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind Operator.ModeHintVisibility, Mode=OneWay}" />
                     <Button
                         HorizontalAlignment="Stretch"
                         Click="OperatorToggle_Click"
@@ -55,10 +56,11 @@
                 </StackPanel>
             </NavigationView.PaneFooter>
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="Sesje" Icon="Home" Tag="sessions" />
-                <NavigationViewItem Content="Użytkownicy" Icon="People" Tag="users" />
-                <NavigationViewItem Content="Połączenie" Icon="Link" Tag="connection" />
-                <NavigationViewItem Content="Silnik" Icon="Repair" Tag="engine" />
+                <NavigationViewItem x:Name="NavSessions" Icon="Home" Tag="sessions" />
+                <NavigationViewItem x:Name="NavUsers" Icon="People" Tag="users" />
+                <NavigationViewItem x:Name="NavConnection" Icon="Link" Tag="connection" />
+                <NavigationViewItem x:Name="NavEngine" Icon="Repair" Tag="engine" />
+                <NavigationViewItem x:Name="NavSettings" Icon="Setting" Tag="settings" />
             </NavigationView.MenuItems>
             <Grid>
                 <Grid.RowDefinitions>
@@ -66,12 +68,11 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <InfoBar
+                    x:Name="ViewerBanner"
                     Margin="16,8,16,0"
                     IsClosable="False"
                     IsOpen="{x:Bind Operator.IsViewer, Mode=OneWay}"
-                    Message="Tryb podglądu — Rozłącz/Wyloguj, Silnik, Połączenie, Użytkownicy i Ustawienia są zablokowane. Odblokuj operatora w stopce nawigacji."
-                    Severity="Warning"
-                    Title="{x:Bind Operator.ModeLabel, Mode=OneWay}" />
+                    Severity="Warning" />
                 <Frame x:Name="ContentFrame" Grid.Row="1" />
             </Grid>
         </NavigationView>

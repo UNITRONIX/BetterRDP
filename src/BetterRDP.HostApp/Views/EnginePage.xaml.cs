@@ -26,27 +26,27 @@ public sealed partial class EnginePage : Page
             case EnginePrimaryAction.Install:
                 await ConfirmAndRunAsync(
                     PrimaryActionButton,
-                    "Zainstalować silnik?",
-                    "Ta operacja może rozłączyć aktywne sesje zdalne i zrestartować TermService.",
-                    "Zainstaluj silnik",
+                    L.Get("engine.dialog.install.title"),
+                    L.Get("engine.dialog.install.body"),
+                    L.Get("engine.dialog.install.confirm"),
                     () => ViewModel.IsPrimaryActionStillAvailable(),
                     ViewModel.InstallAsync);
                 break;
             case EnginePrimaryAction.Enable:
                 await ConfirmAndRunAsync(
                     PrimaryActionButton,
-                    "Włączyć silnik?",
-                    "Ta operacja może rozłączyć aktywne sesje zdalne i zrestartować TermService.",
-                    "Włącz silnik",
+                    L.Get("engine.dialog.enable.title"),
+                    L.Get("engine.dialog.enable.body"),
+                    L.Get("engine.dialog.enable.confirm"),
                     () => ViewModel.IsPrimaryActionStillAvailable(),
                     ViewModel.EnableAsync);
                 break;
             case EnginePrimaryAction.Disable:
                 await ConfirmAndRunAsync(
                     PrimaryActionButton,
-                    "Wyłączyć silnik?",
-                    "Ta operacja może rozłączyć aktywne sesje zdalne.",
-                    "Wyłącz silnik",
+                    L.Get("engine.dialog.disable.title"),
+                    L.Get("engine.dialog.disable.body"),
+                    L.Get("engine.dialog.disable.confirm"),
                     () => ViewModel.IsPrimaryActionStillAvailable(),
                     ViewModel.DisableAsync);
                 break;
@@ -58,9 +58,9 @@ public sealed partial class EnginePage : Page
         MoreButton.Flyout?.Hide();
         await ConfirmAndRunAsync(
             MoreButton,
-            "Odinstalować silnik?",
-            "Ta operacja może rozłączyć aktywne sesje zdalne i usunie pliki silnika.",
-            "Odinstaluj silnik",
+            L.Get("engine.dialog.uninstall.title"),
+            L.Get("engine.dialog.uninstall.body"),
+            L.Get("engine.dialog.uninstall.confirm"),
             () => ViewModel.IsUninstallStillAvailable(),
             ViewModel.UninstallAsync);
     }
@@ -76,7 +76,7 @@ public sealed partial class EnginePage : Page
         if (!isStillAvailable())
         {
             ViewModel.Notice = null;
-            await ShowInfoAsync("Akcja niedostępna", "Stan silnika się zmienił. Odśwież widok i spróbuj ponownie.");
+            await ShowInfoAsync(L.Get("engine.dialog.unavailable.title"), L.Get("engine.dialog.unavailable.body"));
             RestoreFocus(opener);
             return;
         }
@@ -90,7 +90,7 @@ public sealed partial class EnginePage : Page
 
         if (!isStillAvailable())
         {
-            await ShowInfoAsync("Akcja niedostępna", "Stan silnika się zmienił. Odśwież widok i spróbuj ponownie.");
+            await ShowInfoAsync(L.Get("engine.dialog.unavailable.title"), L.Get("engine.dialog.unavailable.body"));
             RestoreFocus(opener);
             return;
         }
@@ -99,7 +99,7 @@ public sealed partial class EnginePage : Page
         RestoreFocus(FindFocusTarget(opener));
         if (!succeeded && ViewModel.HasError)
         {
-            await ShowInfoAsync("Operacja nie powiodła się", ViewModel.ErrorMessage!);
+            await ShowInfoAsync(L.Get("engine.dialog.failed.title"), ViewModel.ErrorMessage!);
             RestoreFocus(FindFocusTarget(opener));
         }
     }
@@ -111,7 +111,7 @@ public sealed partial class EnginePage : Page
             Title = title,
             Content = impact,
             PrimaryButtonText = confirmLabel,
-            CloseButtonText = "Anuluj",
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot
         };
@@ -125,7 +125,7 @@ public sealed partial class EnginePage : Page
         {
             Title = title,
             Content = message,
-            CloseButtonText = "OK",
+            CloseButtonText = L.Get("common.ok"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot
         };

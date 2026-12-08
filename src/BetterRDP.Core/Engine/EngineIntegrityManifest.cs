@@ -116,12 +116,12 @@ public sealed class EngineIntegrityManifest
         {
             return new EngineIntegrityVerdict(
                 EngineIntegrityState.Invalid,
-                $"Nieobsługiwana wersja manifestu integralności ({SchemaVersion}).");
+                L.Format("engine.integrity.version", ("version", SchemaVersion)));
         }
 
         if (Files.Count == 0)
         {
-            return new EngineIntegrityVerdict(EngineIntegrityState.Invalid, "Manifest integralności jest pusty.");
+            return new EngineIntegrityVerdict(EngineIntegrityState.Invalid, L.Get("engine.integrity.empty"));
         }
 
         var shapeError = ValidateRequiredFileSet();
@@ -137,7 +137,7 @@ public sealed class EngineIntegrityManifest
             {
                 return new EngineIntegrityVerdict(
                     EngineIntegrityState.Invalid,
-                    $"Manifest bez SHA-256 dla {relativeName}.");
+                    L.Format("engine.integrity.missinghash", ("name", relativeName)));
             }
 
             if (!TryResolveEngineFile(rootFull, relativeName, out var fullPath, out var pathError))
@@ -149,7 +149,7 @@ public sealed class EngineIntegrityManifest
             {
                 return new EngineIntegrityVerdict(
                     EngineIntegrityState.Mismatch,
-                    $"Brak pliku {relativeName} przy weryfikacji integralności.");
+                    L.Format("engine.integrity.missingfile", ("name", relativeName)));
             }
 
             string actual;
@@ -161,18 +161,18 @@ public sealed class EngineIntegrityManifest
             {
                 return new EngineIntegrityVerdict(
                     EngineIntegrityState.Invalid,
-                    $"Nie udało się policzyć SHA-256 {relativeName}: {exception.Message}");
+                    L.Format("engine.integrity.hashfailed", ("name", relativeName), ("detail", exception.Message)));
             }
 
             if (!string.Equals(actual, entry.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 return new EngineIntegrityVerdict(
                     EngineIntegrityState.Mismatch,
-                    $"Zmieniony plik silnika: {relativeName} (SHA-256 nie zgadza się z manifestem).");
+                    L.Format("engine.integrity.changed", ("name", relativeName)));
             }
         }
 
-        return new EngineIntegrityVerdict(EngineIntegrityState.Trusted, "Integralność plików: OK (SHA-256).");
+        return new EngineIntegrityVerdict(EngineIntegrityState.Trusted, L.Get("engine.integrity.ok"));
     }
 
     private EngineIntegrityVerdict? ValidateRequiredFileSet()
@@ -181,8 +181,10 @@ public sealed class EngineIntegrityManifest
         {
             return new EngineIntegrityVerdict(
                 EngineIntegrityState.Invalid,
-                $"Manifest musi zawierać dokładnie {RequiredRelativeNames.Count} wpisy: "
-                + string.Join(", ", RequiredRelativeNames) + ".");
+                L.Format(
+                    "engine.integrity.count",
+                    ("count", RequiredRelativeNames.Count),
+                    ("names", string.Join(", ", RequiredRelativeNames))));
         }
 
         foreach (var required in RequiredRelativeNames)
@@ -191,7 +193,7 @@ public sealed class EngineIntegrityManifest
             {
                 return new EngineIntegrityVerdict(
                     EngineIntegrityState.Invalid,
-                    $"Manifest bez wymaganego wpisu {required}.");
+                    L.Format("engine.integrity.missingentry", ("name", required)));
             }
         }
 
@@ -201,7 +203,7 @@ public sealed class EngineIntegrityManifest
             {
                 return new EngineIntegrityVerdict(
                     EngineIntegrityState.Invalid,
-                    $"Manifest zawiera niedozwolony wpis {name}.");
+                    L.Format("engine.integrity.extra", ("name", name)));
             }
 
             if (name.IndexOfAny(['/', '\\', ':']) >= 0
@@ -210,7 +212,7 @@ public sealed class EngineIntegrityManifest
             {
                 return new EngineIntegrityVerdict(
                     EngineIntegrityState.Invalid,
-                    $"Niedozwolona ścieżka w manifeście: {name}.");
+                    L.Format("engine.integrity.badpath", ("name", name)));
             }
         }
 
@@ -233,7 +235,7 @@ public sealed class EngineIntegrityManifest
             if (!combined.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(combined, engineDirectoryFull, StringComparison.OrdinalIgnoreCase))
             {
-                error = $"Plik {relativeName} wypada poza katalogiem silnika.";
+                error = L.Format("engine.integrity.outside", ("name", relativeName));
                 return false;
             }
 
@@ -242,7 +244,7 @@ public sealed class EngineIntegrityManifest
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            error = $"Niepoprawna ścieżka pliku silnika {relativeName}: {exception.Message}";
+            error = L.Format("engine.integrity.invalidpath", ("name", relativeName), ("detail", exception.Message));
             return false;
         }
     }

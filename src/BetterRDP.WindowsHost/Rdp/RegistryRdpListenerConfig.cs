@@ -21,11 +21,11 @@ public sealed class RegistryRdpListenerConfig : IRdpListenerConfig
             cancellationToken.ThrowIfCancellationRequested();
             if (port is < 1 or > 65535)
             {
-                throw new HostOperationException("Port musi być w zakresie 1-65535.");
+                throw new HostOperationException(L.Get("rdp.port.range"));
             }
 
             using var key = Registry.LocalMachine.OpenSubKey(WindowsRdpStatus.RdpTcpKey, writable: true)
-                ?? throw new HostOperationException("Brak klucza RDP-Tcp. Włącz Pulpit zdalny w systemie.");
+                ?? throw new HostOperationException(L.Get("rdp.listener.missingkey"));
             key.SetValue("PortNumber", port, RegistryValueKind.DWord);
         }, cancellationToken);
 

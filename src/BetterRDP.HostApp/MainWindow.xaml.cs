@@ -18,10 +18,14 @@ namespace BetterRDP.HostApp;
 public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<string, Page> _pages = new(StringComparer.Ordinal);
+    private readonly XamlUICommand _showCommand = new();
+    private readonly XamlUICommand _exitCommand = new();
+    private string _currentPage = "sessions";
     private AppWindow? _appWindow;
     private HostEventWatcher? _watcher;
     private bool _navigationReady;
     private bool _exitRequested;
+    private bool _exitInProgress;
     private bool _trayReady;
 
     public OperatorModeViewModel Operator { get; }
@@ -31,6 +35,8 @@ public sealed partial class MainWindow : Window
         Operator = App.Services.GetRequiredService<OperatorModeViewModel>();
         Operator.ConfirmElevatedFallbackAsync = ConfirmElevatedOperatorFallbackAsync;
         InitializeComponent();
+        ApplyShellText();
+        L.Current.LanguageChanged += OnLanguageChanged;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         App.Services.GetRequiredService<IThemeApplier>().Attach(this);
@@ -48,14 +54,13 @@ public sealed partial class MainWindow : Window
     {
         var dialog = new ContentDialog
         {
-            Title = "Hasło wymaga zmiany",
+            Title = L.Get("shell.password.title"),
             Content = reason
                 + Environment.NewLine
                 + Environment.NewLine
-                + "BetterRDP już działa z uprawnieniami administratora. "
-                + "Możesz odblokować tryb operatora bez ponownego LogonUser.",
-            PrimaryButtonText = "Odblokuj operatora",
-            CloseButtonText = "Anuluj",
+                + L.Get("shell.password.body"),
+            PrimaryButtonText = L.Get("shell.password.unlock"),
+            CloseButtonText = L.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = Content.XamlRoot
         };
@@ -93,12 +98,6 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (args.IsSettingsSelected)
-        {
-            Show("settings");
-            return;
-        }
-
         if (args.SelectedItem is NavigationViewItem item && item.Tag is string tag)
         {
             Show(tag);
@@ -107,6 +106,7 @@ public sealed partial class MainWindow : Window
 
     private void Show(string tag)
     {
+        _currentPage = tag;
         if (!_pages.TryGetValue(tag, out var page))
         {
             page = CreatePage(tag);
@@ -124,6 +124,44 @@ public sealed partial class MainWindow : Window
         "settings" => new SettingsPage(App.Services.GetRequiredService<SettingsViewModel>()),
         _ => new SessionsPage(App.Services.GetRequiredService<SessionsViewModel>())
     };
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            ApplyShellText();
+            ApplyTrayMenu();
+            _pages.Clear();
+            if (_navigationReady)
+            {
+                Show(_currentPage);
+            }
+        });
+    }
+
+    private void ApplyShellText()
+    {
+        AppTitleBar.Subtitle = L.Get("shell.subtitle");
+        NavSessions.Content = L.Get("nav.sessions");
+        NavUsers.Content = L.Get("nav.users");
+        NavConnection.Content = L.Get("nav.connection");
+        NavEngine.Content = L.Get("nav.engine");
+        NavSettings.Content = L.Get("nav.settings");
+        ViewerBanner.Message = L.Get("shell.viewer");
+    }
+
+    private void ApplyTrayMenu()
+    {
+        if (!_trayReady)
+        {
+            return;
+        }
+
+        var menu = new MenuFlyout();
+        menu.Items.Add(new MenuFlyoutItem { Text = L.Get("tray.show"), Command = _showCommand });
+        menu.Items.Add(new MenuFlyoutItem { Text = L.Get("tray.exit"), Command = _exitCommand });
+        AppTrayIcon.ContextFlyout = menu;
+    }
 
     private void Resize()
     {
@@ -169,18 +207,12 @@ public sealed partial class MainWindow : Window
                 AppTrayIcon.Icon = new System.Drawing.Icon(iconPath, 32, 32);
             }
 
-            var show = new XamlUICommand();
-            show.ExecuteRequested += (_, _) => DispatcherQueue.TryEnqueue(ShowFromTrayCore);
-            var exit = new XamlUICommand();
-            exit.ExecuteRequested += (_, _) => DispatcherQueue.TryEnqueue(ExitFromTrayCore);
+            _showCommand.ExecuteRequested += (_, _) => DispatcherQueue.TryEnqueue(ShowFromTrayCore);
+            _exitCommand.ExecuteRequested += (_, _) => DispatcherQueue.TryEnqueue(() => _ = ExitFromTrayAsync());
+            ApplyTrayMenu();
 
-            var menu = new MenuFlyout();
-            menu.Items.Add(new MenuFlyoutItem { Text = "Pokaż", Command = show });
-            menu.Items.Add(new MenuFlyoutItem { Text = "Zamknij aplikację", Command = exit });
-
-            AppTrayIcon.LeftClickCommand = show;
-            AppTrayIcon.DoubleClickCommand = show;
-            AppTrayIcon.ContextFlyout = menu;
+            AppTrayIcon.LeftClickCommand = _showCommand;
+            AppTrayIcon.DoubleClickCommand = _showCommand;
             AppTrayIcon.ForceCreate(enablesEfficiencyMode: false);
 
             var tray = App.Services.GetRequiredService<ITrayNotifier>();
@@ -199,7 +231,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            App.Services.GetRequiredService<IAppLog>().Error(nameof(MainWindow), $"Ikona zasobnika: {ex.Message}", ex);
+            App.Services.GetRequiredService<IAppLog>().Error(nameof(MainWindow), L.Format("tray.icon.failed", ("detail", ex.Message)), ex);
         }
     }
 
@@ -245,6 +277,74 @@ public sealed partial class MainWindow : Window
         {
             _ = SetForegroundWindow(hwnd);
         }
+    }
+
+    private async Task ExitFromTrayAsync()
+    {
+        if (_exitRequested || _exitInProgress)
+        {
+            return;
+        }
+
+        _exitInProgress = true;
+        try
+        {
+            ShowFromTrayCore();
+            var session = App.Services.GetRequiredService<IOperatorSession>();
+            bool unlocked;
+            try
+            {
+                unlocked = await session.TryUnlockAsync();
+            }
+            catch (Exception exception)
+            {
+                App.Services.GetRequiredService<IAppLog>().Warning(nameof(MainWindow), exception.Message);
+                await ShowExitDeniedAsync(exception.Message);
+                return;
+            }
+
+            if (!unlocked)
+            {
+                return;
+            }
+
+            try
+            {
+                App.Services.GetRequiredService<IStartupRegistration>().StopUntilNextBoot();
+            }
+            catch (Exception exception)
+            {
+                App.Services.GetRequiredService<IAppLog>().Error(nameof(MainWindow), exception.Message, exception);
+                await ShowExitDeniedAsync(exception.Message);
+                return;
+            }
+
+            ExitFromTrayCore();
+        }
+        finally
+        {
+            if (!_exitRequested)
+            {
+                _exitInProgress = false;
+            }
+        }
+    }
+
+    private async Task ShowExitDeniedAsync(string message)
+    {
+        if (Content.XamlRoot is null)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = L.Get("tray.exit"),
+            Content = message,
+            CloseButtonText = L.Get("common.cancel"),
+            XamlRoot = Content.XamlRoot
+        };
+        await dialog.ShowAsync();
     }
 
     private void ExitFromTrayCore()

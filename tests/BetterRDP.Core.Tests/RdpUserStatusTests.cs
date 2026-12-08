@@ -9,10 +9,10 @@ public sealed class RdpUserStatusTests
     {
         var user = new RdpUser(@"HOST\anna");
 
-        Assert.Equal("Włączone", user.StateText);
+        Assert.Equal("Enabled", user.StateText);
         Assert.Equal(RdpUserStatus.Unavailable, RdpUserStatus.PasswordText(user));
-        Assert.Equal($"Użytkownik · Włączone · hasło: {RdpUserStatus.Unavailable}", user.StatusHint);
-        Assert.Equal("Użytkownik", user.RoleText);
+        Assert.Equal($"User · Enabled · password: {RdpUserStatus.Unavailable}", user.StatusHint);
+        Assert.Equal("User", user.RoleText);
         Assert.Equal("anna", user.DisplayName);
         Assert.Equal("An", user.Initials);
         Assert.Empty(user.WarningText);
@@ -25,8 +25,8 @@ public sealed class RdpUserStatusTests
     {
         var user = new RdpUser(@"HOST\anna", IsEnabled: false);
 
-        Assert.Equal("Wyłączone", user.StateText);
-        Assert.Contains("wyłączone", user.WarningText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Disabled", user.StateText);
+        Assert.Contains("disabled", user.WarningText, StringComparison.OrdinalIgnoreCase);
         Assert.True(user.HasWarnings);
     }
 
@@ -35,8 +35,8 @@ public sealed class RdpUserStatusTests
     {
         var user = new RdpUser(@"HOST\anna", IsEnabled: false, IsLockedOut: true);
 
-        Assert.Equal("Zablokowane", user.StateText);
-        Assert.Contains("zablokowane", user.WarningText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Locked", user.StateText);
+        Assert.Contains("locked", user.WarningText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -44,9 +44,9 @@ public sealed class RdpUserStatusTests
     {
         var user = new RdpUser(@"HOST\anna", PasswordExpired: true);
 
-        Assert.Equal("hasło wygasło", RdpUserStatus.PasswordText(user));
-        Assert.Contains("hasło wygasło", user.StatusHint);
-        Assert.Contains("Hasło wygasło", user.WarningText);
+        Assert.Equal("password expired", RdpUserStatus.PasswordText(user));
+        Assert.Contains("password expired", user.StatusHint);
+        Assert.Contains("Password expired", user.WarningText);
     }
 
     [Fact]
@@ -54,8 +54,8 @@ public sealed class RdpUserStatusTests
     {
         var user = new RdpUser(@"HOST\anna", PasswordNeverExpires: true);
 
-        Assert.Equal("hasło nigdy nie wygasa", RdpUserStatus.PasswordText(user));
-        Assert.Contains("nigdy nie wygasa", user.StatusHint);
+        Assert.Equal("password never expires", RdpUserStatus.PasswordText(user));
+        Assert.Contains("never expires", user.StatusHint);
         Assert.Empty(user.WarningText);
     }
 
@@ -65,8 +65,8 @@ public sealed class RdpUserStatusTests
         // Mirrors host Describe: UF_PASSWORD_EXPIRED is ignored when UF_DONT_EXPIRE_PASSWD is set.
         var user = new RdpUser(@"HOST\anna", PasswordExpired: true, PasswordNeverExpires: true);
 
-        Assert.Equal("hasło nigdy nie wygasa", RdpUserStatus.PasswordText(user));
-        Assert.DoesNotContain("wygasło", RdpUserStatus.PasswordText(user), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("password never expires", RdpUserStatus.PasswordText(user));
+        Assert.DoesNotContain("expired", RdpUserStatus.PasswordText(user), StringComparison.OrdinalIgnoreCase);
         Assert.Empty(user.WarningText);
     }
 
@@ -87,7 +87,7 @@ public sealed class RdpUserStatusTests
     {
         var user = new RdpUser(@"CONTOSO\anna", IsLocal: false, IsStatusKnown: false);
 
-        Assert.Equal("Konto domenowe", user.StateText);
+        Assert.Equal("Domain account", user.StateText);
         Assert.Equal(RdpUserStatus.Unavailable, RdpUserStatus.PasswordText(user));
         Assert.Contains(RdpUserStatus.Unavailable, user.StatusHint);
         Assert.Empty(user.WarningText);
@@ -101,7 +101,7 @@ public sealed class RdpUserStatusTests
 
         Assert.Equal("Administrator", user.RoleText);
         Assert.Contains("Administrator", user.StatusHint);
-        Assert.Contains("Administratorzy", user.RoleDescription);
+        Assert.Contains("Administrators", user.RoleDescription);
     }
 
     [Fact]

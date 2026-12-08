@@ -1,14 +1,14 @@
 namespace BetterRDP.Core.Models;
 
 /// <summary>
-/// Turns local account flags into the short Polish labels shown on the Użytkownicy list.
+/// Turns local account flags into the short labels shown on the Users list.
 /// Pure logic so it can be tested without Windows APIs. Password lines only repeat facts
-/// confirmed by NetAPI; anything else is labeled „Niedostępny” so the UI never implies
+/// confirmed by NetAPI; anything else is labeled unavailable so the UI never implies
 /// that an account has no password.
 /// </summary>
 public static class RdpUserStatus
 {
-    public const string Unavailable = "Niedostępny";
+    public static string Unavailable => L.Get("users.state.unavailable");
 
     public static string DisplayName(string accountName)
     {
@@ -43,16 +43,14 @@ public static class RdpUserStatus
 
     public static string RoleText(RdpAccessLevel level) => level switch
     {
-        RdpAccessLevel.Administrator => "Administrator",
-        _ => "Użytkownik"
+        RdpAccessLevel.Administrator => L.Get("users.role.administrator"),
+        _ => L.Get("users.role.user")
     };
 
     public static string RoleDescription(RdpAccessLevel level) => level switch
     {
-        RdpAccessLevel.Administrator =>
-            "Pełne uprawnienia lokalne (grupa Administratorzy) oraz dostęp przez Pulpit zdalny.",
-        _ =>
-            "Dostęp przez Pulpit zdalny bez lokalnych uprawnień administratora."
+        RdpAccessLevel.Administrator => L.Get("users.role.administrator.description"),
+        _ => L.Get("users.role.user.description")
     };
 
     public static bool MatchesQuery(RdpUser user, string? query)
@@ -83,12 +81,12 @@ public static class RdpUserStatus
     {
         if (!user.IsLocal)
         {
-            return "Konto domenowe";
+            return L.Get("users.state.domain");
         }
 
         if (user.IsLockedOut)
         {
-            return "Zablokowane";
+            return L.Get("users.state.locked");
         }
 
         if (!user.IsStatusKnown)
@@ -96,7 +94,7 @@ public static class RdpUserStatus
             return Unavailable;
         }
 
-        return user.IsEnabled ? "Włączone" : "Wyłączone";
+        return user.IsEnabled ? L.Get("users.state.enabled") : L.Get("users.state.disabled");
     }
 
     public static string PasswordText(RdpUser user)
@@ -109,12 +107,12 @@ public static class RdpUserStatus
         // Prefer UF_DONT_EXPIRE_PASSWD over UF_PASSWORD_EXPIRED (same rule as host Describe).
         if (user.PasswordNeverExpires)
         {
-            return "hasło nigdy nie wygasa";
+            return L.Get("users.password.never");
         }
 
         if (user.PasswordExpired)
         {
-            return "hasło wygasło";
+            return L.Get("users.password.expired");
         }
 
         // NetAPI does not expose „password is set” / remaining days — leave it explicit.
@@ -125,7 +123,10 @@ public static class RdpUserStatus
     {
         if (!user.IsLocal)
         {
-            return $"{RoleText(user.AccessLevel)} · konto domenowe · hasło: {Unavailable}";
+            return L.Format(
+                "users.hint.domain",
+                ("role", RoleText(user.AccessLevel)),
+                ("password", Unavailable));
         }
 
         if (!user.IsStatusKnown)
@@ -133,7 +134,11 @@ public static class RdpUserStatus
             return Unavailable;
         }
 
-        return $"{RoleText(user.AccessLevel)} · {StateText(user)} · hasło: {PasswordText(user)}";
+        return L.Format(
+            "users.hint.local",
+            ("role", RoleText(user.AccessLevel)),
+            ("state", StateText(user)),
+            ("password", PasswordText(user)));
     }
 
     public static string WarningText(RdpUser user)
@@ -146,17 +151,17 @@ public static class RdpUserStatus
         var warnings = new List<string>(3);
         if (!user.IsEnabled)
         {
-            warnings.Add("Konto wyłączone — logowanie pulpitu zdalnego się nie powiedzie.");
+            warnings.Add(L.Get("users.warning.disabled"));
         }
 
         if (user.IsLockedOut)
         {
-            warnings.Add("Konto zablokowane — odblokuj je w Zarządzaniu komputerem.");
+            warnings.Add(L.Get("users.warning.locked"));
         }
 
         if (user.PasswordExpired && !user.PasswordNeverExpires)
         {
-            warnings.Add("Hasło wygasło — użytkownik musi je zmienić przed logowaniem.");
+            warnings.Add(L.Get("users.warning.expired"));
         }
 
         return string.Join(" ", warnings);
