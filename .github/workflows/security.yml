@@ -10,9 +10,11 @@ on:
 permissions:
   contents: read
 
+# Cancel only superseded PR runs. Push runs on main/dev must finish — rapid
+# release syncs were cancelling Security/CI and marking commits as failed.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   nuget-audit:
