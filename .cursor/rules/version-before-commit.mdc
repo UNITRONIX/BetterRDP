@@ -18,3 +18,4 @@ Do **not** bump BetterRDP version numbers in ordinary feature/fix commits or loc
    - `bump: none` ships the current `VERSION` as-is (catch-up / republish).
 4. GitHub Release notes stay **English only** (no Polish UI labels like Silnik).
 5. After a `main` release, merge `main` back into `dev` so `VERSION` stays aligned.
+6. Protected `main`: the Release workflow opens/merges a `release/vX.Y.Z` PR when a direct push is blocked — do not bump `VERSION` by hand to work around that.
