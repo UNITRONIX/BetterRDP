@@ -3,4 +3,12 @@
     <!-- This repo's Git extensions are newer than the SDK source-link task. -->
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
+
+  <!-- Single source of truth: repo-root VERSION (bumped only by GitHub Release workflow). -->
+  <PropertyGroup>
+    <_BetterRdpVersionFile>$(MSBuildThisFileDirectory)VERSION</_BetterRdpVersionFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(_BetterRdpVersionFile)')">
+    <Version>$([System.IO.File]::ReadAllText('$(_BetterRdpVersionFile)').Trim())</Version>
+  </PropertyGroup>
 </Project>

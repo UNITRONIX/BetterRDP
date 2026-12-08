@@ -1,9 +1,30 @@
 name: Release
 
+# Version bumps are owned by this workflow — do not bump VERSION in feature commits.
+# Policy:
+#   main + auto/major → X.0.0 (stable GitHub Release)
+#   dev  + auto/minor → X.Y.0 (pre-release)
+#   any  + patch      → hotfix X.Y.Z+1
+#   any  + none       → ship current VERSION (catch-up / republish)
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump (auto = major on main, minor on dev)"
+        required: true
+        type: choice
+        default: auto
+        options:
+          - auto
+          - major
+          - minor
+          - patch
+          - none
+      notes:
+        description: "Optional release notes (English). Empty = short default."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -14,55 +35,113 @@ concurrency:
 
 jobs:
   setup:
-    name: Build Setup and publish release
+    name: Bump, build Setup, publish release
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # Need a token that can push the VERSION commit + tag back to the branch.
+          token: ${{ secrets.GITHUB_TOKEN }}
+
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Read version
+
+      - name: Resolve next version
         id: ver
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}"
-          $file = (Get-Content VERSION -Raw).Trim()
-          if ($tag -ne "v$file") {
-            throw "Tag $tag does not match VERSION file ($file). Bump VERSION / csproj / iss / build-installer fallback before tagging."
+          $branch = "${{ github.ref_name }}"
+          ./scripts/resolve-release-version.ps1 -Bump "${{ inputs.bump }}" -Branch $branch
+
+      - name: Persist VERSION and commit
+        id: persist
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          $current = "${{ steps.ver.outputs.current }}"
+          $tag = "v$version"
+          [System.IO.File]::WriteAllText((Resolve-Path VERSION), "$version`n")
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add VERSION
+          $dirty = -not [string]::IsNullOrWhiteSpace((git status --porcelain VERSION))
+          if ($dirty) {
+            git commit -m "chore(release): bump VERSION to $version"
+            git push origin "HEAD:${{ github.ref_name }}"
+            "committed=true" >> $env:GITHUB_OUTPUT
           }
-          Write-Host "Release version $file"
-          "version=$file" >> $env:GITHUB_OUTPUT
+          else {
+            Write-Host "VERSION already $version — no bump commit."
+            "committed=false" >> $env:GITHUB_OUTPUT
+          }
+
+          # Tag the commit that carries this VERSION (HEAD after optional bump).
+          if (git rev-parse -q --verify "refs/tags/$tag") {
+            throw "Tag $tag already exists. Bump again or delete the tag."
+          }
+          git tag -a $tag -m "BetterRDP $version"
+          git push origin $tag
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Tagged $tag (was $current)"
+
       - name: Build native session engine
         shell: pwsh
         run: ./native/BetterRDP.SessionEngine/build.ps1
+
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
+
       - name: Publish host and build Setup EXE
         shell: pwsh
         env:
           DOTNET_CLI_UI_LANGUAGE: en
         run: |
-          ./scripts/build-installer.ps1 -Version "${{ steps.ver.outputs.version }}" -SkipNative
+          ./scripts/build-installer.ps1 -Version "${{ steps.persist.outputs.version }}" -SkipNative
           $setup = Get-ChildItem artifacts/setup/BetterRDP-Setup-*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $setup) { throw "Setup EXE missing" }
           Write-Host "Installer: $($setup.FullName)"
+
       - name: Create GitHub Release with Setup
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES_INPUT: ${{ inputs.notes }}
         shell: pwsh
         run: |
-          $version = "${{ steps.ver.outputs.version }}"
-          $tag = "${{ github.ref_name }}"
+          $version = "${{ steps.persist.outputs.version }}"
+          $tag = "${{ steps.persist.outputs.tag }}"
+          $prerelease = "${{ steps.ver.outputs.prerelease_flag }}" -eq "true"
           $setup = Get-ChildItem artifacts/setup/BetterRDP-Setup-$version.exe | Select-Object -First 1
           if (-not $setup) { throw "Expected artifacts/setup/BetterRDP-Setup-$version.exe" }
-          $notes = @"
+
+          $custom = ($env:RELEASE_NOTES_INPUT ?? "").Trim()
+          if ([string]::IsNullOrWhiteSpace($custom)) {
+            $channel = if ($prerelease) { "pre-release (dev channel)" } else { "stable (main)" }
+            $notes = @"
           ## BetterRDP $version
 
-          Installer built by GitHub Actions (self-contained host + native session engine + Inno Setup).
+          $channel release. Installer built by GitHub Actions (self-contained host + native session engine + Inno Setup).
 
           Download **BetterRDP-Setup-$version.exe**, run elevated, and follow the wizard.
+
+          Version numbers are assigned by this Release workflow (not by local builds).
           "@
-          gh release create $tag `
-            --title "BetterRDP $version" `
-            --notes $notes `
+          }
+          else {
+            $notes = $custom
+          }
+
+          $args = @(
+            "release", "create", $tag,
+            "--title", "BetterRDP $version",
+            "--notes", $notes,
             $setup.FullName
+          )
+          if ($prerelease) {
+            $args += "--prerelease"
+          }
+          & gh @args

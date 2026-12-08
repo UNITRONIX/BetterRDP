@@ -1,8 +1,10 @@
 ; BetterRDP host installer (Inno Setup 6+)
 ; Build: powershell -File scripts\build-installer.ps1
 
+; Version is injected by scripts/build-installer.ps1 (/DMyAppVersion=...) from the VERSION file.
+; Do not bump this fallback locally — GitHub Release owns version numbers.
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.5"
+  #define MyAppVersion "0.0.0"
 #endif
 
 #define MyAppName "BetterRDP"

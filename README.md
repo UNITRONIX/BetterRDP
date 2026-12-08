@@ -35,11 +35,20 @@ If the HostApp XamlCompiler fails locally with `WMC9999` on a Polish locale, use
 
 `scripts/build-installer.ps1` publishes the host and builds `artifacts/setup/BetterRDP-Setup-<version>.exe` (Inno Setup, UAC, Start Menu / optional desktop shortcut, optional Windows service autostart, Add/Remove Programs uninstall that restores stock `termsrv` if the engine was linked). Requires [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
 
-CI (`windows` job) builds the native engine, publishes the host, compiles the Setup EXE, and uploads a **BetterRDP-Setup** artifact on every push/PR to `dev`/`main`. Pushing a `v*` tag runs [Release](.github/workflows/release.yml), which attaches `BetterRDP-Setup-<version>.exe` to the GitHub Release (tag must match `VERSION`).
+CI (`windows` job) builds the native engine, publishes the host, compiles the Setup EXE, and uploads a **BetterRDP-Setup** artifact on every push/PR to `dev`/`main`.
+
+**Versioning is owned by GitHub Actions**, not local builds. The repo-root `VERSION` file is the single source of truth. Run [Release](.github/workflows/release.yml) via **Actions → Release → Run workflow**:
+
+| Branch | Default bump (`auto`) | GitHub Release |
+|--------|------------------------|----------------|
+| `dev`  | minor → `X.Y.0`        | pre-release    |
+| `main` | major → `X.0.0`        | stable         |
+
+Use **`patch`** for hotfixes on `main` (ship a fix without a full major release). Do not edit `VERSION` in feature commits.
 
 The host app manages sessions, users, and connection files. The **Silnik** page installs the concurrent-session engine, safely enables/disables the session limit (stock `termsrv.dll` for Windows Update without deleting files), and shows Ready / Disabled / NotInstalled / Unsupported plus a health check. Native wrapper sources live under `native/BetterRDP.SessionEngine/`.
 
-Day-to-day work and test commits go on `dev`. `main` stays the default branch and holds stable releases, updated by merging `dev`.
+Day-to-day work and test commits go on `dev`. `main` stays the default branch and holds stable releases, updated by merging `dev`. After a stable release, merge `main` back into `dev` so `VERSION` stays aligned.
 
 ---
 
