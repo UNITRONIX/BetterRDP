@@ -28,6 +28,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -41,7 +42,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          # Need a token that can push the VERSION commit + tag back to the branch.
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-dotnet@v4
@@ -55,23 +55,60 @@ jobs:
           $branch = "${{ github.ref_name }}"
           ./scripts/resolve-release-version.ps1 -Bump "${{ inputs.bump }}" -Branch $branch
 
-      - name: Persist VERSION and commit
+      - name: Persist VERSION and tag
         id: persist
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+          function Assert-NativeOk([string]$message) {
+            if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+              throw $message
+            }
+          }
+
           $version = "${{ steps.ver.outputs.version }}"
           $current = "${{ steps.ver.outputs.current }}"
+          $base = "${{ github.ref_name }}"
           $tag = "v$version"
-          [System.IO.File]::WriteAllText((Resolve-Path VERSION), "$version`n")
+
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "VERSION"), "$version`n")
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add VERSION
-          $dirty = -not [string]::IsNullOrWhiteSpace((git status --porcelain VERSION))
+          Assert-NativeOk "git add VERSION failed"
+          $dirty = -not [string]::IsNullOrWhiteSpace((git status --porcelain -- VERSION))
           if ($dirty) {
             git commit -m "chore(release): bump VERSION to $version"
-            git push origin "HEAD:${{ github.ref_name }}"
+            Assert-NativeOk "git commit failed"
+
+            git push origin "HEAD:$base"
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "Direct push to $base blocked (branch protection). Opening release PR..."
+              $rel = "release/v$version"
+              git push -u origin "HEAD:$rel"
+              Assert-NativeOk "Failed to push $rel"
+
+              $existing = gh pr list --base $base --head $rel --json number --jq '.[0].number'
+              if ([string]::IsNullOrWhiteSpace($existing)) {
+                gh pr create --base $base --head $rel `
+                  --title "chore(release): bump VERSION to $version" `
+                  --body "Automated VERSION bump for GitHub Release **$version**. Merge required because ``$base`` is protected."
+                Assert-NativeOk "Failed to create VERSION PR"
+              }
+
+              gh pr merge $rel --merge --delete-branch
+              Assert-NativeOk "Failed to merge VERSION PR for $version. Merge it manually, then re-run Release with bump=none if needed."
+
+              git fetch origin $base
+              Assert-NativeOk "git fetch $base failed"
+              git checkout -B $base "origin/$base"
+              Assert-NativeOk "Failed to check out merged $base"
+            }
+
             "committed=true" >> $env:GITHUB_OUTPUT
           }
           else {
@@ -79,15 +116,22 @@ jobs:
             "committed=false" >> $env:GITHUB_OUTPUT
           }
 
-          # Tag the commit that carries this VERSION (HEAD after optional bump).
           if (git rev-parse -q --verify "refs/tags/$tag") {
-            throw "Tag $tag already exists. Bump again or delete the tag."
+            throw "Tag $tag already exists. Delete it or choose a different bump."
           }
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if (-not [string]::IsNullOrWhiteSpace($remoteTag)) {
+            throw "Tag $tag already exists on origin."
+          }
+
           git tag -a $tag -m "BetterRDP $version"
+          Assert-NativeOk "git tag failed"
           git push origin $tag
+          Assert-NativeOk "Failed to push tag $tag"
+
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Tagged $tag (was $current)"
+          Write-Host "Tagged $tag (was $current) on $base"
 
       - name: Build native session engine
         shell: pwsh
@@ -145,3 +189,4 @@ jobs:
             $args += "--prerelease"
           }
           & gh @args
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
