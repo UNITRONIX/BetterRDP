@@ -48,7 +48,18 @@ public partial class EngineViewModel : ObservableObject
     private string termsrvVersion = "—";
 
     [ObservableProperty]
+    private string engineVersion = "—";
+
+    [ObservableProperty]
+    private string payloadVersion = "—";
+
+    [ObservableProperty]
+    private bool updateAvailable;
+
+    [ObservableProperty]
     private string health = "—";
+
+    private bool _payloadReady;
 
     [ObservableProperty]
     private string healthDetail = "—";
@@ -129,7 +140,16 @@ public partial class EngineViewModel : ObservableObject
         && !IsBusy
         && _capabilityKind is EngineCapability.Ready or EngineCapability.Unsupported;
 
-    public bool ShowMoreActions => CanUninstall;
+    public bool CanUpdate => _operator.IsOperator
+        && !IsBusy
+        && _payloadReady
+        && _capabilityKind is EngineCapability.Ready
+            or EngineCapability.Disabled
+            or EngineCapability.Unsupported;
+
+    public bool ShowUpdateAction => CanUpdate && (UpdateAvailable || _capabilityKind != EngineCapability.Disabled);
+
+    public bool ShowMoreActions => CanUninstall || CanUpdate;
 
     public bool NeedsOperator => !_operator.IsOperator;
 
@@ -195,9 +215,21 @@ public partial class EngineViewModel : ObservableObject
             : L.Get("engine.notice.disabledincomplete");
     });
 
+    [RelayCommand(CanExecute = nameof(AllowUpdate))]
+    public async Task<bool> UpdateAsync() => await RunBusy(L.Get("engine.progress.update"), async () =>
+    {
+        Notice = null;
+        await _engine.UpdateAsync(CancellationToken.None);
+        Apply(await _engine.GetStatusAsync(CancellationToken.None));
+        ErrorMessage = null;
+        Notice = L.Get("engine.notice.updated");
+    });
+
     public bool IsPrimaryActionStillAvailable() => CanPrimaryAction;
 
     public bool IsUninstallStillAvailable() => CanUninstall;
+
+    public bool IsUpdateStillAvailable() => CanUpdate;
 
     private async Task<bool> RunBusy(string? progress, Func<Task> action)
     {
@@ -296,6 +328,8 @@ public partial class EngineViewModel : ObservableObject
 
     private bool AllowDisable() => CanDisable;
 
+    private bool AllowUpdate() => CanUpdate;
+
     private void NotifyCommandState()
     {
         UpdatePrimaryActionPresentation();
@@ -304,6 +338,8 @@ public partial class EngineViewModel : ObservableObject
         OnPropertyChanged(nameof(CanUninstall));
         OnPropertyChanged(nameof(CanEnable));
         OnPropertyChanged(nameof(CanDisable));
+        OnPropertyChanged(nameof(CanUpdate));
+        OnPropertyChanged(nameof(ShowUpdateAction));
         OnPropertyChanged(nameof(CanPrimaryAction));
         OnPropertyChanged(nameof(ShowPrimaryAction));
         OnPropertyChanged(nameof(ShowMoreActions));
@@ -313,6 +349,7 @@ public partial class EngineViewModel : ObservableObject
         UninstallCommand.NotifyCanExecuteChanged();
         EnableCommand.NotifyCanExecuteChanged();
         DisableCommand.NotifyCanExecuteChanged();
+        UpdateCommand.NotifyCanExecuteChanged();
     }
 
     private static bool IsHealableConflict(EngineCollisionReport? report)
@@ -347,6 +384,12 @@ public partial class EngineViewModel : ObservableObject
 
         AttentionMessage = BuildAttentionMessage(status);
         TermsrvVersion = string.IsNullOrWhiteSpace(status.TermsrvVersion) ? "—" : status.TermsrvVersion;
+        EngineVersion = string.IsNullOrWhiteSpace(status.EngineVersion) ? "—" : status.EngineVersion;
+        PayloadVersion = string.IsNullOrWhiteSpace(status.PayloadVersion) ? "—" : status.PayloadVersion;
+        UpdateAvailable = status.UpdateAvailable;
+        _payloadReady = !string.IsNullOrWhiteSpace(status.PayloadVersion)
+            || !string.IsNullOrWhiteSpace(status.EngineVersion)
+            || status.UpdateAvailable;
         Health = status.Health switch
         {
             EngineHealth.Healthy => L.Get("engine.healthlabel.healthy"),
@@ -424,6 +467,14 @@ public partial class EngineViewModel : ObservableObject
         if (status.Capability == EngineCapability.Ready && status.Health == EngineHealth.Degraded)
         {
             return Shorten(status.Message, L.Get("engine.attention.degraded"));
+        }
+
+        if (status.UpdateAvailable)
+        {
+            return L.Format(
+                "engine.attention.update",
+                ("installed", string.IsNullOrWhiteSpace(status.EngineVersion) ? "—" : status.EngineVersion),
+                ("payload", string.IsNullOrWhiteSpace(status.PayloadVersion) ? "—" : status.PayloadVersion));
         }
 
         return null;

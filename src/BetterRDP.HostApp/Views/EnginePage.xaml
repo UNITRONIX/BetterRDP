@@ -63,6 +63,14 @@
                                 Style="{ThemeResource AccentButtonStyle}"
                                 Visibility="{x:Bind ViewModel.ShowPrimaryAction, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                             <Button
+                                x:Name="UpdateButton"
+                                MinWidth="120"
+                                Click="Update_Click"
+                                Content="{loc:T Key=engine.action.update}"
+                                IsEnabled="{x:Bind ViewModel.CanUpdate, Mode=OneWay}"
+                                Style="{ThemeResource AccentButtonStyle}"
+                                Visibility="{x:Bind ViewModel.ShowUpdateAction, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                            <Button
                                 x:Name="RefreshButton"
                                 Click="Refresh_Click"
                                 Content="{loc:T Key=common.refresh}"
@@ -74,6 +82,12 @@
                                 Visibility="{x:Bind ViewModel.ShowMoreActions, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                 <Button.Flyout>
                                     <MenuFlyout>
+                                        <MenuFlyoutItem
+                                            x:Name="UpdateMenuItem"
+                                            Click="Update_Click"
+                                            IsEnabled="{x:Bind ViewModel.CanUpdate, Mode=OneWay}"
+                                            Text="{loc:T Key=engine.action.update}"
+                                            Visibility="{x:Bind ViewModel.ShowUpdateAction, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                         <MenuFlyoutItem
                                             x:Name="UninstallMenuItem"
                                             Click="Uninstall_Click"
@@ -104,6 +118,14 @@
                             <StackPanel Spacing="2">
                                 <TextBlock Opacity="0.7" FontSize="12" Text="{loc:T Key=engine.page.windows}" />
                                 <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.WindowsState, Mode=OneWay}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock Opacity="0.7" FontSize="12" Text="{loc:T Key=engine.page.engine}" />
+                                <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.EngineVersion, Mode=OneWay}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock Opacity="0.7" FontSize="12" Text="{loc:T Key=engine.page.payload}" />
+                                <TextBlock Text="{x:Bind ViewModel.PayloadVersion, Mode=OneWay}" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Spacing="2">
                                 <TextBlock Opacity="0.7" FontSize="12" Text="termsrv.dll" />

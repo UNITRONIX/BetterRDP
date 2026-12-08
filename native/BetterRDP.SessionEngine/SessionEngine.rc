@@ -1,0 +1,31 @@
+#include <winver.h>
+#include "SessionEngineVersion.h"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION    BETTERRDP_ENGINE_VERSION
+PRODUCTVERSION BETTERRDP_ENGINE_VERSION
+FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+FILEFLAGS      0
+FILEOS         VOS_NT_WINDOWS32
+FILETYPE       VFT_DLL
+FILESUBTYPE    VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "UNITRONIX"
+            VALUE "FileDescription",  "BetterRDP Session Engine"
+            VALUE "FileVersion",      BETTERRDP_ENGINE_VERSION_STR
+            VALUE "InternalName",     "BetterRDP.SessionEngine"
+            VALUE "LegalCopyright",   "Copyright (c) UNITRONIX"
+            VALUE "OriginalFilename", "BetterRDP.SessionEngine.dll"
+            VALUE "ProductName",      "BetterRDP"
+            VALUE "ProductVersion",   BETTERRDP_ENGINE_VERSION_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

@@ -1,4 +1,4 @@
-using BetterRDP.Core.Models;
+﻿using BetterRDP.Core.Models;
 
 namespace BetterRDP.HostApp.ViewModels;
 
@@ -13,8 +13,8 @@ public sealed class SessionItemViewModel
         UserName = FormatUser(session);
         ProtocolLabel = session.Protocol switch
         {
-            SessionProtocol.Console => L.Get("sessions.protocol.console"),
-            SessionProtocol.Rdp => L.Get("sessions.protocol.rdp"),
+            SessionProtocol.Console => L.Get("sessions.protocol.local"),
+            SessionProtocol.Rdp => L.Get("sessions.protocol.remote"),
             _ => L.Get("sessions.protocol.other")
         };
         StateLabel = session.State switch
@@ -93,7 +93,7 @@ public sealed class SessionItemViewModel
         }
         else if (session.Protocol == SessionProtocol.Console)
         {
-            parts.Add(L.Get("sessions.detail.local"));
+            parts.Add(L.Get("sessions.detail.localsession"));
         }
 
         return string.Join(" · ", parts);

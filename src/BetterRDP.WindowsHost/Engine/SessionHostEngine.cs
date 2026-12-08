@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using BetterRDP.Core;
 using BetterRDP.Core.Engine;
 using BetterRDP.Core.Models;
@@ -36,6 +37,9 @@ public sealed class SessionHostEngine : ISessionHostEngine
 
     public Task DisableAsync(CancellationToken cancellationToken)
         => Task.Run(() => Disable(cancellationToken), cancellationToken);
+
+    public Task UpdateAsync(CancellationToken cancellationToken)
+        => Task.Run(() => Update(cancellationToken), cancellationToken);
 
     internal EngineStatus Read(CancellationToken cancellationToken)
     {
@@ -93,7 +97,8 @@ public sealed class SessionHostEngine : ISessionHostEngine
             collision,
             patchesApplied);
 
-        return AttachIntegrity(status, filesOnDisk);
+        status = AttachIntegrity(status, filesOnDisk);
+        return AttachVersions(status, filesOnDisk);
     }
 
     private static EngineStatus AttachIntegrity(EngineStatus status, bool filesOnDisk)
@@ -139,6 +144,153 @@ public sealed class SessionHostEngine : ISessionHostEngine
                 Integrity = L.Format("engine.integrity.checkfailed", ("detail", exception.Message)),
                 Health = status.Health == EngineHealth.Healthy ? EngineHealth.Degraded : status.Health
             };
+        }
+    }
+
+    private EngineStatus AttachVersions(EngineStatus status, bool filesOnDisk)
+    {
+        var installedVersion = filesOnDisk
+            ? ReadDllVersion(EngineLayout.ProgramFilesDllPath)
+                ?? TryReadManifestVersion(EngineLayout.ProgramFilesIntegrityPath)
+            : null;
+        var payloadDll = EngineLayout.PayloadDllPath(_payloadRoot);
+        var payloadVersion = ReadDllVersion(payloadDll)
+            ?? TryReadManifestVersion(EngineLayout.PayloadIntegrityPath(_payloadRoot));
+        var updateAvailable = filesOnDisk && IsPayloadNewerThanInstalled();
+
+        return status with
+        {
+            EngineVersion = installedVersion,
+            PayloadVersion = payloadVersion,
+            UpdateAvailable = updateAvailable
+        };
+    }
+
+    private bool IsPayloadNewerThanInstalled()
+    {
+        var payloadDir = EngineLayout.PayloadEngineDirectory(_payloadRoot);
+        var payloadDll = EngineLayout.PayloadDllPath(_payloadRoot);
+        var payloadIni = EngineLayout.PayloadIniPath(_payloadRoot);
+        if (!File.Exists(payloadDll) || !File.Exists(payloadIni))
+        {
+            return false;
+        }
+
+        if (PathsEqual(payloadDir, EngineLayout.ProgramFilesEngineDirectory))
+        {
+            // Same folder as Program Files (normal installed host) — Setup already wrote the files.
+            return false;
+        }
+
+        if (!EngineFileReplace.FilesHaveSameSha256(payloadDll, EngineLayout.ProgramFilesDllPath))
+        {
+            return true;
+        }
+
+        if (!EngineFileReplace.FilesHaveSameSha256(payloadIni, EngineLayout.ProgramFilesIniPath))
+        {
+            return true;
+        }
+
+        var payloadManifest = EngineLayout.PayloadIntegrityPath(_payloadRoot);
+        var installedManifest = EngineLayout.ProgramFilesIntegrityPath;
+        if (File.Exists(payloadManifest) && File.Exists(installedManifest))
+        {
+            return !EngineFileReplace.FilesHaveSameSha256(payloadManifest, installedManifest);
+        }
+
+        return File.Exists(payloadManifest) != File.Exists(installedManifest);
+    }
+
+    private static bool PathsEqual(string left, string right)
+    {
+        try
+        {
+            return string.Equals(
+                Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? ReadDllVersion(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(path);
+            var raw = info.FileVersion ?? info.ProductVersion;
+            return NormalizeVersion(raw);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryReadManifestVersion(string path)
+    {
+        var manifest = EngineIntegrityManifest.TryLoadFile(path);
+        return NormalizeVersion(manifest?.EngineVersion);
+    }
+
+    private static string? NormalizeVersion(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim();
+        // FileVersion resources are often "1.0.0.0" — show SemVer-style when the fourth part is 0.
+        var parts = trimmed.Split('.');
+        if (parts.Length == 4 && parts[3] == "0")
+        {
+            return string.Join('.', parts[0], parts[1], parts[2]);
+        }
+
+        return trimmed;
+    }
+
+    private void Update(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var payloadDir = EngineLayout.PayloadEngineDirectory(_payloadRoot);
+        var payloadDll = EngineLayout.PayloadDllPath(_payloadRoot);
+        var payloadIni = EngineLayout.PayloadIniPath(_payloadRoot);
+        if (!File.Exists(payloadDll) || !File.Exists(payloadIni))
+        {
+            throw new HostOperationException(L.Get("engine.update.missingpayload"));
+        }
+
+        if (!EngineFilesPresent(EngineLayout.ProgramFilesEngineDirectory)
+            && !PathsEqual(payloadDir, EngineLayout.ProgramFilesEngineDirectory))
+        {
+            throw new HostOperationException(L.Get("engine.update.notinstalled"));
+        }
+
+        EngineHardening.EnsureSafeToDeploy(payloadDir);
+        DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesDllPath, "update");
+
+        var wasLinked = EngineLayout.IsOurServiceDll(TermServiceDllConfig.ReadServiceDll());
+        RefreshProgramFilesFromPayload(payloadDir, payloadDll, payloadIni);
+        EngineDirectoryAcl.Apply(EngineLayout.ProgramFilesEngineDirectory);
+
+        if (wasLinked)
+        {
+            LinkEngineAndVerifyOrRollback();
+        }
+        else if (!TermService.IsRunning())
+        {
+            TermService.Restart();
         }
     }
 

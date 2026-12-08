@@ -67,8 +67,9 @@ The interactive checklist below stays manual. Actions cannot click through the e
 4. On Windows Pro without the engine ServiceDll, the new logon may disconnect the console. The **Silnik** page should show **Nie zainstalowany**, health **Niesprawny**, and **Zainstaluj** enabled (requires `artifacts\host\Engine\BetterRDP.SessionEngine.dll` from `build.ps1` + publish).
 5. Confirm the new session appears as **Pulpit zdalny** with the client address, without installing anything on the client.
 6. Send a message and confirm it shows inside the remote session.
-7. Disconnect. The card should move to **Rozłączona** (the session stays signed in).
-8. Log off that session and confirm the card disappears.
+7. Disconnect. The card should disappear from **Sesje** (the Windows session may stay signed in until logoff; disconnected slots are hidden).
+8. Log off that session from Task Manager / `logoff` if needed and confirm it does not reappear.
+8a. With idle disconnect enabled (Ustawienia, default 30 min), leave an RDP session idle past the timeout — host should disconnect it; console sessions stay.
 9. On **Połączenie**, export a `.rdp` file and copy the `mstsc` command. Open the file on the client and confirm it asks for a password and does not contain one.
 10. **Operator / Podgląd**: app starts in viewer — session action menu hidden; Silnik/Połączenie/Użytkownicy/Ustawienia mutations blocked. Unlock via nav footer CredUI → Operator; after unlock, session menu and mutations work; **Zablokuj** or ~10 min idle returns to Podgląd.
 11. On **Użytkownicy** (Operator):

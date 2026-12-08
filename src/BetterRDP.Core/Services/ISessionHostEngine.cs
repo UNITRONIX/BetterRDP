@@ -18,4 +18,10 @@ public interface ISessionHostEngine
     /// Verifies ServiceDll and that TermService is running — safe before Windows Update.
     /// </summary>
     Task DisableAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Refresh Program Files engine files from the payload beside BetterRDP.exe.
+    /// When ServiceDll already points at the engine, restarts TermService so the new image loads.
+    /// </summary>
+    Task UpdateAsync(CancellationToken cancellationToken);
 }

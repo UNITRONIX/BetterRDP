@@ -121,9 +121,9 @@ WinUI 3, Mica, a left `NavigationView`, and session cards. The host is **single-
 | Użytkownicy | Remote Desktop Users with per-row status (`StatusHint`: role · state · hasło). Add an existing account, create a local account with a password (retry grant if group add fails), change a local password, remove a member from the group. |
 | Połączenie | Status tiles, enable/disable RDP (enable leaves firewall unchanged; accent on **Włącz** when off), start TermService, NLA toggle, **Otwórz port w zaporze** when the configured TCP port lacks an active allow rule, read-only diagnostics, export `.rdp` / `mstsc`. Busy ops use `ProgressRing` + operation text (same pattern as Silnik) and refresh status after success or error. |
 | Silnik | Capability, session limit, Windows state, collision scan, `termsrv` version, health. Enable / Disable / Install / Uninstall / Refresh. |
-| Ustawienia | Refresh interval, start-with-Windows service, tray notifications, theme, listener port, local logs. |
+| Ustawienia | Refresh interval, idle RDP disconnect, start-with-Windows service, tray notifications, theme, listener port, local logs. |
 
-Listener, idle, and empty disconnected sessions are hidden. They are not people. A disconnected session that still has a user stays on the board so it can be logged off.
+The board shows live logged-on sessions only (Active / Connected / Shadow, plus RDP still signing in). Local console and RDP both appear when a user is present. Listener, idle, disconnected, and empty console sign-in slots are hidden — they are not people. Optional idle disconnect (Settings) ends inactive RDP sessions after N minutes; the console is never auto-disconnected.
 
 ## Package
 

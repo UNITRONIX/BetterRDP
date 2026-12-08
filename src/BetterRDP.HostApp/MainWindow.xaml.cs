@@ -226,6 +226,7 @@ public sealed partial class MainWindow : Window
                 App.Services.GetRequiredService<ISessionHostEngine>(),
                 App.Services.GetRequiredService<IAppSettingsStore>(),
                 tray,
+                App.Services.GetRequiredService<IAppLog>(),
                 DispatcherQueue);
             _watcher.Start();
         }

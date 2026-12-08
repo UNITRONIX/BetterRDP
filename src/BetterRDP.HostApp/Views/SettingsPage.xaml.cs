@@ -26,6 +26,8 @@ public sealed partial class SettingsPage : Page
         RefreshBox.Value = ViewModel.RefreshIntervalSeconds;
         StartupToggle.IsOn = ViewModel.LaunchAtStartup;
         TrayNotificationsToggle.IsOn = ViewModel.TrayNotificationsEnabled;
+        IdleDisconnectToggle.IsOn = ViewModel.IdleDisconnectEnabled;
+        IdleMinutesBox.Value = ViewModel.IdleDisconnectMinutes;
         PortBox.Value = ViewModel.Port;
         LanguageBox.ItemsSource = ViewModel.Languages;
         LanguageBox.SelectedItem = ViewModel.Languages.FirstOrDefault(language =>
@@ -81,6 +83,32 @@ public sealed partial class SettingsPage : Page
         }
 
         ViewModel.UpdateTrayNotifications(TrayNotificationsToggle.IsOn);
+    }
+
+    private void IdleDisconnectToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading || IdleDisconnectToggle.IsOn == ViewModel.IdleDisconnectEnabled)
+        {
+            return;
+        }
+
+        ViewModel.UpdateIdleDisconnectEnabled(IdleDisconnectToggle.IsOn);
+    }
+
+    private void IdleMinutesBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_loading || double.IsNaN(args.NewValue))
+        {
+            return;
+        }
+
+        var minutes = (int)Math.Round(args.NewValue);
+        if (minutes == ViewModel.IdleDisconnectMinutes)
+        {
+            return;
+        }
+
+        ViewModel.UpdateIdleDisconnectMinutes(minutes);
     }
 
     private void LanguageBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -11,6 +11,9 @@ public sealed class WtsSessionMonitor : ISessionMonitor
     public Task<IReadOnlyList<HostSession>> GetSessionsAsync(CancellationToken cancellationToken)
         => Task.Run(() => GetSessions(cancellationToken), cancellationToken);
 
+    public Task<TimeSpan?> GetIdleDurationAsync(int sessionId, CancellationToken cancellationToken)
+        => Task.Run(() => QueryIdleDuration(sessionId), cancellationToken);
+
     public Task DisconnectAsync(int sessionId, CancellationToken cancellationToken)
         => Task.Run(() =>
         {
@@ -114,6 +117,37 @@ public sealed class WtsSessionMonitor : ISessionMonitor
         }
 
         return unchecked((int)sessionId);
+    }
+
+    private static TimeSpan? QueryIdleDuration(int sessionId)
+    {
+        if (!WtsNative.WTSQuerySessionInformation(
+                WtsNative.CurrentServer,
+                sessionId,
+                WtsNative.InfoClass.SessionInfo,
+                out var buffer,
+                out var bytes)
+            || buffer == IntPtr.Zero
+            || bytes < Marshal.SizeOf<WtsNative.WtsInfo>())
+        {
+            return null;
+        }
+
+        try
+        {
+            var info = Marshal.PtrToStructure<WtsNative.WtsInfo>(buffer);
+            if (info.LastInputTime <= 0 || info.CurrentTime <= 0 || info.CurrentTime < info.LastInputTime)
+            {
+                return null;
+            }
+
+            // WTSINFO times are FILETIME (100-ns ticks since 1601).
+            return TimeSpan.FromTicks(info.CurrentTime - info.LastInputTime);
+        }
+        finally
+        {
+            WtsNative.WTSFreeMemory(buffer);
+        }
     }
 
     private static string? QueryString(int sessionId, WtsNative.InfoClass infoClass)

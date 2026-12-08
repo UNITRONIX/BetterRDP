@@ -40,10 +40,27 @@ try {
     $requireSignature = $false
 }
 
+$engineVersion = $null
+try {
+    $engineVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($dllOut).FileVersion
+    if ($engineVersion -match '^(\d+\.\d+\.\d+)\.0$') {
+        $engineVersion = $Matches[1]
+    }
+} catch {
+    $engineVersion = $null
+}
+if (-not $engineVersion) {
+    $versionFile = Join-Path $root "VERSION"
+    if (Test-Path -LiteralPath $versionFile) {
+        $engineVersion = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+    }
+}
+
 $manifest = [ordered]@{
     schemaVersion    = 1
     generatedUtc     = (Get-Date).ToUniversalTime().ToString("o")
     requireSignature = $requireSignature
+    engineVersion    = $engineVersion
     files            = [ordered]@{
         "BetterRDP.SessionEngine.dll" = @{ sha256 = (Get-Sha256Hex $dllOut) }
         "BetterRDP.SessionEngine.ini" = @{ sha256 = (Get-Sha256Hex $iniOut) }

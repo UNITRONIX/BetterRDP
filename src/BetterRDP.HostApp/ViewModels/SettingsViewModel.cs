@@ -3,6 +3,7 @@ using System.Diagnostics;
 using BetterRDP.Core.Localization;
 using BetterRDP.Core.Models;
 using BetterRDP.Core.Services;
+using BetterRDP.Core.Sessions;
 using BetterRDP.HostApp.Services;
 using BetterRDP.WindowsHost.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -32,11 +33,17 @@ public partial class SettingsViewModel : ObservableObject
         _theme = theme;
         _log = log;
         _operator = operatorSession;
-        _operator.ModeChanged += (_, _) => OnPropertyChanged(nameof(CanMutateSettings));
+        _operator.ModeChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(CanMutateSettings));
+            OnPropertyChanged(nameof(CanMutateIdleMinutes));
+        };
         LogDirectory = log.DirectoryPath;
     }
 
     public bool CanMutateSettings => _operator.IsOperator;
+
+    public bool CanMutateIdleMinutes => CanMutateSettings && IdleDisconnectEnabled;
 
     public bool NeedsOperator => !_operator.IsOperator;
 
@@ -55,6 +62,12 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool trayNotificationsEnabled = true;
+
+    [ObservableProperty]
+    private bool idleDisconnectEnabled = true;
+
+    [ObservableProperty]
+    private int idleDisconnectMinutes = AppSettings.DefaultIdleDisconnectMinutes;
 
     [ObservableProperty]
     private string language = "en";
@@ -85,12 +98,16 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnNoticeChanged(string? value) => OnPropertyChanged(nameof(HasNotice));
 
+    partial void OnIdleDisconnectEnabledChanged(bool value) => OnPropertyChanged(nameof(CanMutateIdleMinutes));
+
     public async Task LoadAsync()
     {
         var settings = _store.Load();
         RefreshIntervalSeconds = settings.RefreshIntervalSeconds;
         Theme = settings.Theme;
         TrayNotificationsEnabled = settings.TrayNotificationsEnabled;
+        IdleDisconnectEnabled = settings.IdleDisconnectEnabled;
+        IdleDisconnectMinutes = SessionIdlePolicy.ClampMinutes(settings.IdleDisconnectMinutes);
         Language = string.IsNullOrWhiteSpace(settings.Language) ? "en" : settings.Language;
         LogDirectory = _log.DirectoryPath;
         RefreshRecentErrors();
@@ -189,6 +206,33 @@ public partial class SettingsViewModel : ObservableObject
         Notice = enabled
             ? L.Get("settings.notice.trayon")
             : L.Get("settings.notice.trayoff");
+        _operator.NoteActivity();
+    }
+
+    public void UpdateIdleDisconnectEnabled(bool enabled)
+    {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
+        Save(settings => settings.IdleDisconnectEnabled = enabled);
+        IdleDisconnectEnabled = enabled;
+        Notice = L.Get("settings.notice.idle");
+        _operator.NoteActivity();
+    }
+
+    public void UpdateIdleDisconnectMinutes(int minutes)
+    {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
+        minutes = SessionIdlePolicy.ClampMinutes(minutes);
+        Save(settings => settings.IdleDisconnectMinutes = minutes);
+        IdleDisconnectMinutes = minutes;
+        Notice = L.Get("settings.notice.idle");
         _operator.NoteActivity();
     }
 

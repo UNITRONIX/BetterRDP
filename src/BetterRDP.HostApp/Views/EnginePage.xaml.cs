@@ -53,6 +53,18 @@ public sealed partial class EnginePage : Page
         }
     }
 
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        MoreButton.Flyout?.Hide();
+        await ConfirmAndRunAsync(
+            UpdateButton.Visibility == Visibility.Visible ? UpdateButton : MoreButton,
+            L.Get("engine.dialog.update.title"),
+            L.Get("engine.dialog.update.body"),
+            L.Get("engine.dialog.update.confirm"),
+            () => ViewModel.IsUpdateStillAvailable(),
+            ViewModel.UpdateAsync);
+    }
+
     private async void Uninstall_Click(object sender, RoutedEventArgs e)
     {
         MoreButton.Flyout?.Hide();

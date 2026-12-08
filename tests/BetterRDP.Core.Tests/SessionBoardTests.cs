@@ -7,7 +7,7 @@ namespace BetterRDP.Core.Tests;
 public sealed class SessionBoardTests
 {
     [Fact]
-    public async Task Visible_hides_listener_and_idle_and_sorts_by_id()
+    public async Task Visible_hides_listener_idle_and_disconnected_and_sorts_by_id()
     {
         var fake = new FakeSessionMonitor
         {
@@ -22,20 +22,33 @@ public sealed class SessionBoardTests
 
         var visible = SessionBoard.Visible(await fake.GetSessionsAsync(CancellationToken.None));
 
-        Assert.Equal(new[] { 2, 3 }, visible.Select(session => session.SessionId).ToArray());
-        Assert.Equal("anna", visible[1].UserName);
+        Assert.Equal(new[] { 3 }, visible.Select(session => session.SessionId).ToArray());
+        Assert.Equal("anna", visible[0].UserName);
     }
 
     [Fact]
-    public void Visible_hides_empty_disconnected_slots()
+    public void Visible_hides_empty_disconnected_and_empty_console_connected()
     {
         var visible = SessionBoard.Visible(
         [
             Session(0, SessionConnectState.Disconnected, SessionProtocol.Console),
-            Session(1, SessionConnectState.Active, SessionProtocol.Console, "ewa")
+            Session(1, SessionConnectState.Active, SessionProtocol.Console, "ewa"),
+            Session(3, SessionConnectState.Connected, SessionProtocol.Console)
         ]);
 
         Assert.Equal(new[] { 1 }, visible.Select(session => session.SessionId).ToArray());
+    }
+
+    [Fact]
+    public void Visible_keeps_rdp_signing_in_without_user()
+    {
+        var visible = SessionBoard.Visible(
+        [
+            Session(4, SessionConnectState.Connected, SessionProtocol.Rdp),
+            Session(5, SessionConnectState.Connected, SessionProtocol.Console)
+        ]);
+
+        Assert.Equal(new[] { 4 }, visible.Select(session => session.SessionId).ToArray());
     }
 
     private static HostSession Session(
@@ -52,6 +65,9 @@ public sealed class SessionBoardTests
 
         public Task<IReadOnlyList<HostSession>> GetSessionsAsync(CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<HostSession>>(Sessions);
+
+        public Task<TimeSpan?> GetIdleDurationAsync(int sessionId, CancellationToken cancellationToken)
+            => Task.FromResult<TimeSpan?>(null);
 
         public Task DisconnectAsync(int sessionId, CancellationToken cancellationToken) => Task.CompletedTask;
 

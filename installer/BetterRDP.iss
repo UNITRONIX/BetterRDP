@@ -32,6 +32,12 @@ AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+DisableDirPage=auto
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+UsePreviousSetupType=yes
+UsePreviousLanguage=yes
+DirExistsWarning=no
 LicenseFile=..\LICENSE
 OutputDir={#OutputDir}
 OutputBaseFilename=BetterRDP-Setup-{#MyAppVersion}
@@ -61,6 +67,16 @@ AlwaysRestart=no
 [Languages]
 Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+polish.UpgradeWelcome=Wykryto zainstalowaną wersję BetterRDP %1.%n%nSetup zaktualizuje ją do %2 bez zmiany katalogu ani zadań autostartu.%n%nKliknij Dalej, aby kontynuować.
+english.UpgradeWelcome=An existing BetterRDP %1 install was found.%n%nSetup will update it to %2 without changing the install folder or autostart tasks.%n%nClick Next to continue.
+polish.UpgradeReady=Aktualizacja BetterRDP z %1 do %2.%n%nPliki zostaną zastąpione w:%n%3%n%nUsługa i host zostaną zatrzymane na czas aktualizacji.
+english.UpgradeReady=Updating BetterRDP from %1 to %2.%n%nFiles will be replaced in:%n%3%n%nThe service and host will stop briefly during the update.
+polish.UpgradeSame=Ponowna instalacja BetterRDP %1 (naprawa / odświeżenie plików).%n%nKatalog:%n%2
+english.UpgradeSame=Reinstalling BetterRDP %1 (repair / refresh files).%n%nFolder:%n%2
+polish.UpgradeButton=&Aktualizuj
+english.UpgradeButton=&Update
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -93,10 +109,91 @@ const
   TermServiceParametersKey = 'SYSTEM\CurrentControlSet\Services\TermService\Parameters';
   DefaultServiceDll = '%SystemRoot%\System32\termsrv.dll';
   OurEngineDllLeaf = 'BetterRDP.SessionEngine.dll';
+  // Uninstall key is {AppId}_is1 — braces must be string-concatenated ({...} is a Pascal comment).
+  UninstallRegKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + '{' + 'A7C3E9F1-4B2D-4E8A-9C1F-6D5B8A0E2F34}_is1';
 
 var
   KillResultCode: Integer;
   EngineWasLinked: Boolean;
+  IsUpgradeInstall: Boolean;
+  PreviousVersion: String;
+
+function QueryInstalledVersion: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, UninstallRegKey, 'DisplayVersion', Result) then
+    Exit;
+  if IsWin64 and RegQueryStringValue(HKLM32, UninstallRegKey, 'DisplayVersion', Result) then
+    Exit;
+  Result := '';
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  PreviousVersion := QueryInstalledVersion;
+  IsUpgradeInstall := PreviousVersion <> '';
+  if not IsUpgradeInstall then
+    IsUpgradeInstall :=
+      RegKeyExists(HKLM, UninstallRegKey)
+      or (IsWin64 and RegKeyExists(HKLM32, UninstallRegKey));
+  if IsUpgradeInstall and (PreviousVersion = '') then
+    PreviousVersion := '?';
+  Result := True;
+end;
+
+procedure InitializeWizard;
+begin
+  if not IsUpgradeInstall then
+    Exit;
+
+  WizardForm.WelcomeLabel2.Caption :=
+    FmtMessage(CustomMessage('UpgradeWelcome'), [PreviousVersion, '{#MyAppVersion}']);
+  WizardForm.NextButton.Caption := CustomMessage('UpgradeButton');
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if not IsUpgradeInstall then
+    Exit;
+
+  { Keep Welcome + Ready so the user sees from→to, skip the rest of the wizard. }
+  case PageID of
+    wpLicense, wpPassword, wpInfoBefore, wpUserInfo,
+    wpSelectDir, wpSelectComponents, wpSelectProgramGroup,
+    wpSelectTasks, wpInfoAfter:
+      Result := True;
+  end;
+end;
+
+function UpdateReadyMemo(
+  Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  if not IsUpgradeInstall then
+  begin
+    Result := MemoDirInfo;
+    if MemoTasksInfo <> '' then
+      Result := Result + NewLine + NewLine + MemoTasksInfo;
+    Exit;
+  end;
+
+  if SameText(PreviousVersion, '{#MyAppVersion}') then
+    Result := FmtMessage(CustomMessage('UpgradeSame'), [PreviousVersion, ExpandConstant('{app}')])
+  else
+    Result := FmtMessage(CustomMessage('UpgradeReady'), [PreviousVersion, '{#MyAppVersion}', ExpandConstant('{app}')]);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if not IsUpgradeInstall then
+    Exit;
+
+  if CurPageID = wpReady then
+    WizardForm.NextButton.Caption := CustomMessage('UpgradeButton')
+  else if CurPageID = wpWelcome then
+    WizardForm.NextButton.Caption := CustomMessage('UpgradeButton');
+end;
 
 function IsOurServiceDll(const Path: String): Boolean;
 var

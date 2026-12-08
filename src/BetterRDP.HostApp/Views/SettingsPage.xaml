@@ -44,6 +44,26 @@
                 OnContent="{loc:T Key=common.on}"
                 OffContent="{loc:T Key=common.off}"
                 Toggled="TrayNotificationsToggle_Toggled" />
+            <ToggleSwitch
+                x:Name="IdleDisconnectToggle"
+                Header="{loc:T Key=settings.idle.enabled}"
+                IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
+                OnContent="{loc:T Key=common.on}"
+                OffContent="{loc:T Key=common.off}"
+                Toggled="IdleDisconnectToggle_Toggled" />
+            <NumberBox
+                x:Name="IdleMinutesBox"
+                IsEnabled="{x:Bind ViewModel.CanMutateIdleMinutes, Mode=OneWay}"
+                Header="{loc:T Key=settings.idle.header}"
+                Minimum="5"
+                Maximum="1440"
+                SpinButtonPlacementMode="Inline"
+                SmallChange="5"
+                ValueChanged="IdleMinutesBox_ValueChanged" />
+            <TextBlock
+                Opacity="0.7"
+                Text="{loc:T Key=settings.idle.hint}"
+                TextWrapping="Wrap" />
             <ComboBox
                 x:Name="LanguageBox"
                 Header="{loc:T Key=settings.language}"

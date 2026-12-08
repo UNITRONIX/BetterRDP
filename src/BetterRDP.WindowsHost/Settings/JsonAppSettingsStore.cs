@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BetterRDP.Core.Models;
 using BetterRDP.Core.Services;
+using BetterRDP.Core.Sessions;
 
 namespace BetterRDP.WindowsHost.Settings;
 
@@ -29,12 +30,7 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
             }
 
             var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path)) ?? new AppSettings();
-            settings.RefreshIntervalSeconds = Math.Clamp(settings.RefreshIntervalSeconds, 2, 120);
-            if (string.IsNullOrWhiteSpace(settings.Language))
-            {
-                settings.Language = "en";
-            }
-
+            Normalize(settings);
             return settings;
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
@@ -46,11 +42,7 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
     public void Save(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        settings.RefreshIntervalSeconds = Math.Clamp(settings.RefreshIntervalSeconds, 2, 120);
-        if (string.IsNullOrWhiteSpace(settings.Language))
-        {
-            settings.Language = "en";
-        }
+        Normalize(settings);
 
         var directory = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(directory))
@@ -59,5 +51,15 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
         }
 
         File.WriteAllText(_path, JsonSerializer.Serialize(settings, JsonOptions));
+    }
+
+    private static void Normalize(AppSettings settings)
+    {
+        settings.RefreshIntervalSeconds = Math.Clamp(settings.RefreshIntervalSeconds, 2, 120);
+        settings.IdleDisconnectMinutes = SessionIdlePolicy.ClampMinutes(settings.IdleDisconnectMinutes);
+        if (string.IsNullOrWhiteSpace(settings.Language))
+        {
+            settings.Language = "en";
+        }
     }
 }
