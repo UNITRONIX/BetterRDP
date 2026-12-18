@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using BetterRDP.Core.Policy;
 using BetterRDP.Core.Services;
@@ -76,7 +77,18 @@ public sealed class MachinePolicyStore : IHostPolicyStore
         {
             EnsureLocation();
             File.WriteAllText(temp, JsonSerializer.Serialize(policy, JsonOptions));
-            File.Move(temp, _path, overwrite: true);
+
+            // The service reads this file on every tick; a reader that is a few microseconds late must
+            // not turn a save into an error dialog, so one short retry covers the collision window.
+            try
+            {
+                File.Move(temp, _path, overwrite: true);
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(200);
+                File.Move(temp, _path, overwrite: true);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -110,6 +122,17 @@ public sealed class MachinePolicyStore : IHostPolicyStore
         }
     }
 
+    /// <summary>
+    /// Read with FileShare.ReadWrite: the service loads the policy on every tick and a plain
+    /// ReadAllText would deny the GUI's replace for the duration of the read.
+    /// </summary>
+    private string ReadShared()
+    {
+        using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
     private static HostPolicy DefaultPolicy()
     {
         var fallback = new HostPolicy();
@@ -126,7 +149,11 @@ public sealed class MachinePolicyStore : IHostPolicyStore
                 return null;
             }
 
-            return JsonSerializer.Deserialize<HostPolicy>(File.ReadAllText(_path), JsonOptions);
+            return JsonSerializer.Deserialize<HostPolicy>(ReadShared(), JsonOptions);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -144,7 +171,7 @@ public sealed class MachinePolicyStore : IHostPolicyStore
                 return 0;
             }
 
-            using var document = JsonDocument.Parse(File.ReadAllText(_path));
+            using var document = JsonDocument.Parse(ReadShared());
             foreach (var property in document.RootElement.EnumerateObject())
             {
                 if (property.Name.Equals("Revision", StringComparison.OrdinalIgnoreCase)
@@ -155,7 +182,8 @@ public sealed class MachinePolicyStore : IHostPolicyStore
                 }
             }
         }
-        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or JsonException
+                                         or UnauthorizedAccessException or InvalidOperationException)
         {
             // A policy that cannot be parsed is about to be replaced, so its revision is unknown only.
             _log?.Warning(LogSource, "policy.revision.unknown");

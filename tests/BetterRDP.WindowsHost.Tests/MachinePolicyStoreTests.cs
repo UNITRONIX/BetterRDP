@@ -77,12 +77,15 @@ public sealed class MachinePolicyStoreTests
         });
     }
 
-    [Fact]
-    public void Load_falls_back_to_defaults_instead_of_escaping_a_broken_file()
+    [Theory]
+    [InlineData("{ this is not json")]
+    [InlineData("[1,2]")]
+    [InlineData("null")]
+    public void Load_falls_back_to_defaults_instead_of_escaping_a_broken_file(string content)
     {
         RunInDirectory(directory =>
         {
-            File.WriteAllText(Path.Combine(directory, "policy.json"), "{ this is not json");
+            File.WriteAllText(Path.Combine(directory, "policy.json"), content);
             var policy = Store(directory).Load();
 
             Assert.Equal(new HostPolicy().IdleDisconnectMinutes, policy.IdleDisconnectMinutes);
