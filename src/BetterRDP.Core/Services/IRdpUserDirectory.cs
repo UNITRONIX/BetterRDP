@@ -52,4 +52,10 @@ public interface IRdpUserDirectory
         bool enabled,
         bool passwordNeverExpires,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes a local Windows account. Domain accounts are rejected.
+    /// The last local administrator and the current session user cannot be deleted.
+    /// </summary>
+    Task DeleteLocalUserAsync(string userName, CancellationToken cancellationToken);
 }
