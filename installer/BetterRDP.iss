@@ -419,10 +419,11 @@ begin
   if CurStep = ssPostInstall then
   begin
     InstallBackgroundService;
-    InstallConnectorService;
     { Upgrade path: engine was linked before PrepareToInstall unlocked the DLL. }
     if EngineWasLinked then
       RelinkEngineServiceDll;
+    { Connector depends on TermService, so install/start it after the relink restart. }
+    InstallConnectorService;
   end;
 end;
 
