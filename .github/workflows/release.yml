@@ -89,19 +89,24 @@ jobs:
             if ($LASTEXITCODE -ne 0) {
               Write-Host "Direct push to $base blocked (branch protection). Opening release PR..."
               $rel = "release/v$version"
-              git push -u origin "HEAD:$rel"
+              git push origin "HEAD:$rel"
               Assert-NativeOk "Failed to push $rel"
 
-              $existing = gh pr list --base $base --head $rel --json number --jq '.[0].number'
-              if ([string]::IsNullOrWhiteSpace($existing)) {
+              $pr = gh pr list --base $base --head $rel --state open --json number --jq '.[0].number'
+              if ([string]::IsNullOrWhiteSpace($pr)) {
                 gh pr create --base $base --head $rel `
                   --title "chore(release): bump VERSION to $version" `
-                  --body "Automated VERSION bump for GitHub Release **$version**. Merge required because ``$base`` is protected."
+                  --body "Automated VERSION bump for GitHub Release **$version**. Opened and merged by the Release workflow because ``$base`` is protected."
                 Assert-NativeOk "Failed to create VERSION PR"
+                $pr = gh pr list --base $base --head $rel --state open --json number --jq '.[0].number'
+                if ([string]::IsNullOrWhiteSpace($pr)) {
+                  throw "VERSION PR for $rel was created but its number could not be resolved."
+                }
               }
 
-              gh pr merge $rel --merge --delete-branch
-              Assert-NativeOk "Failed to merge VERSION PR for $version. Merge it manually, then re-run Release with bump=none if needed."
+              Write-Host "Merging VERSION PR #$pr ($rel -> $base)..."
+              gh pr merge $pr --merge --delete-branch
+              Assert-NativeOk "Failed to merge VERSION PR #$pr for $version. Merge it manually, then re-run Release with bump=none if needed."
 
               git fetch origin $base
               Assert-NativeOk "git fetch $base failed"
