@@ -60,7 +60,11 @@
                 <NavigationViewItem x:Name="NavUsers" Icon="People" Tag="users" />
                 <NavigationViewItem x:Name="NavConnection" Icon="Link" Tag="connection" />
                 <NavigationViewItem x:Name="NavEngine" Icon="Repair" Tag="engine" />
-                <NavigationViewItem x:Name="NavBetterDesk" Icon="Cloud" Tag="betterdesk" />
+                <NavigationViewItem x:Name="NavBetterDesk" Tag="betterdesk">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE753;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="NavSettings" Icon="Setting" Tag="settings" />
             </NavigationView.MenuItems>
             <Grid>

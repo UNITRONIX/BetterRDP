@@ -1,14 +1,18 @@
-﻿$ErrorActionPreference = "Stop"
+﻿param([string]$Version)
+$ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root "artifacts\host"
 $exeName = "BetterRDP.exe"
 $shortcutName = "BetterRDP.lnk"
+$versionArgs = @()
+if ($Version) { $versionArgs = @("-p:Version=$Version") }
 
 dotnet publish (Join-Path $root "src\BetterRDP.HostApp\BetterRDP.HostApp.csproj") `
     -c Release `
     -r win-x64 `
     --self-contained true `
-    -o $out
+    -o $out `
+    @versionArgs
 
 $exePath = Join-Path $out $exeName
 if (-not (Test-Path $exePath)) {
@@ -31,7 +35,8 @@ dotnet publish (Join-Path $root "src\BetterRDP.Service\BetterRDP.Service.csproj"
     --self-contained true `
     -o $serviceStage `
     -p:PublishSingleFile=true `
-    -p:IncludeNativeLibrariesForSelfExtract=true
+    -p:IncludeNativeLibrariesForSelfExtract=true `
+    @versionArgs
 
 $serviceExe = Join-Path $serviceStage "BetterRDP.Service.exe"
 if (-not (Test-Path $serviceExe)) {
@@ -47,7 +52,8 @@ dotnet publish (Join-Path $root "src\BetterRDP.Connector\BetterRDP.Connector.csp
     -c Release `
     -r win-x64 `
     --self-contained true `
-    -o $connectorStage
+    -o $connectorStage `
+    @versionArgs
 
 $connectorExe = Join-Path $connectorStage "BetterRDP.Connector.exe"
 if (-not (Test-Path $connectorExe)) {
