@@ -21,6 +21,7 @@ public sealed class IronRdpSession : IRdpBridgeSession
     private readonly H264Encoder _encoder;
     private readonly H264Packetizer _packetizer = new();
     private readonly RdpInputMapper _inputMapper = new();
+    private readonly InputDatabase _inputDatabase = InputDatabase.New();
     private readonly string _clientName;
     private readonly ConnectorAccount _account;
     private readonly ISessionMonitor _sessions;
@@ -210,8 +211,7 @@ public sealed class IronRdpSession : IRdpBridgeSession
         };
         if (operation is null) return;
 
-        var database = InputDatabase.New();
-        var iterator = database.Apply(operation);
+        var iterator = _inputDatabase.Apply(operation);
         var outputs = _stage.ProcessFastpathInput(_image, iterator);
         await HandleOutputsAsync(outputs);
     }
@@ -300,8 +300,7 @@ public sealed class IronRdpSession : IRdpBridgeSession
                     _ => null!
                 };
                 if (operation is null) continue;
-                var database = InputDatabase.New();
-                var iterator = database.Apply(operation);
+                var iterator = _inputDatabase.Apply(operation);
                 var outputs = _stage.ProcessFastpathInput(_image, iterator);
                 try
                 {
