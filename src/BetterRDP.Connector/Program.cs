@@ -20,7 +20,7 @@ builder.Services.Configure<HostOptions>(options =>
 {
     options.ShutdownTimeout = TimeSpan.FromSeconds(15);
 });
-builder.Services.AddSingleton<IAppLog, FileAppLog>();
+builder.Services.AddSingleton<IAppLog>(new WindowsEventLogSink(FileAppLog.ForService()));
 builder.Services.AddSingleton<ConnectorConfigStore>();
 builder.Services.AddSingleton<ConnectorStatusStore>();
 builder.Services.AddSingleton<BetterDeskPairingClient>();
