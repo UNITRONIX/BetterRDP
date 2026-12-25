@@ -103,7 +103,8 @@ public sealed class IronRdpBridge : IRdpBridge
                 throw new InvalidOperationException("RDP server returned an unsupported desktop size.");
             encoder = H264Encoder.Create(desktopWidth, desktopHeight);
             stage = ActiveStage.New(result);
-            image = DecodedImage.New(PixelFormat.RgbA32, result.DesktopSize.Width, result.DesktopSize.Height);
+            // ActiveStage.New consumes ConnectionResult; reuse the captured size.
+            image = DecodedImage.New(PixelFormat.RgbA32, (ushort)desktopWidth, (ushort)desktopHeight);
             _log.Info(nameof(IronRdpBridge), $"RDP session opened ({desktopWidth}x{desktopHeight}, hardware encoder={encoder.IsHardware}).");
             return new IronRdpSession(
                 framed,
@@ -130,9 +131,9 @@ public sealed class IronRdpBridge : IRdpBridge
             catch
             {
             }
-            _log.Error(nameof(IronRdpBridge), $"RDP session initialization failed: {exception.GetType().Name}");
+            _log.Error(nameof(IronRdpBridge), $"RDP session initialization failed: {Describe(exception)}", exception);
             throw new RdpBridgeException(ConnectorErrorCodes.SessionFailed,
-                ConnectorErrorCodes.GenericMessage(ConnectorErrorCodes.SessionFailed));
+                $"{ConnectorErrorCodes.GenericMessage(ConnectorErrorCodes.SessionFailed)} ({Describe(exception)})");
         }
     }
 
@@ -140,8 +141,19 @@ public sealed class IronRdpBridge : IRdpBridge
     {
         if (code is ConnectorErrorCodes.InvalidCredentials or ConnectorErrorCodes.AccountUnavailable)
             _throttle.RecordFailure(account.ThrottleKey);
-        _log.Error(nameof(IronRdpBridge), $"RDP connection failed ({code}): {exception.GetType().Name}");
-        return new RdpBridgeException(code, ConnectorErrorCodes.GenericMessage(code));
+        _log.Error(nameof(IronRdpBridge), $"RDP connection failed ({code}): {Describe(exception)}", exception);
+        return new RdpBridgeException(code,
+            $"{ConnectorErrorCodes.GenericMessage(code)} ({Describe(exception)})");
+    }
+
+    private static string Describe(Exception exception)
+    {
+        var message = (exception.Message ?? string.Empty).ReplaceLineEndings(" ").Trim();
+        if (message.Length > 240)
+            message = message[..240] + "…";
+        return message.Length == 0
+            ? exception.GetType().Name
+            : $"{exception.GetType().Name}: {message}";
     }
 
     private async Task<int> PreflightAsync(int requestedPort, CancellationToken cancellationToken)

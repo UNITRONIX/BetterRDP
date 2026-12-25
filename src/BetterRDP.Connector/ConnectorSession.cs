@@ -287,10 +287,10 @@ public sealed class ConnectorSession : IAsyncDisposable
         catch (RdpBridgeException exception)
         {
             _loginInProgress = false;
-            _log.Error(nameof(ConnectorSession), $"RDP bridge failed ({exception.Code}): {exception.GetType().Name}");
+            _log.Error(nameof(ConnectorSession), $"RDP bridge failed ({exception.Code}): {exception.Message}");
             await SendStatusEncryptedAsync(ConnectorStatusMessage.Error(
                 exception.Code,
-                ConnectorErrorCodes.GenericMessage(exception.Code)));
+                exception.Message));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
