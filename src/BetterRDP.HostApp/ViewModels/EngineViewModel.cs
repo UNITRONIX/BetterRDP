@@ -57,6 +57,9 @@ public partial class EngineViewModel : ObservableObject
     private bool updateAvailable;
 
     [ObservableProperty]
+    private string? updateSummary;
+
+    [ObservableProperty]
     private string health = "—";
 
     private bool _payloadReady;
@@ -97,6 +100,8 @@ public partial class EngineViewModel : ObservableObject
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
     public bool HasNotice => !string.IsNullOrEmpty(Notice);
+
+    public bool HasUpdateSummary => !string.IsNullOrEmpty(UpdateSummary);
 
     public bool HasAttention => !string.IsNullOrEmpty(AttentionMessage);
 
@@ -147,15 +152,17 @@ public partial class EngineViewModel : ObservableObject
             or EngineCapability.Disabled
             or EngineCapability.Unsupported;
 
-    public bool ShowUpdateAction => CanUpdate && (UpdateAvailable || _capabilityKind != EngineCapability.Disabled);
+    public bool ShowUpdateAction => CanUpdate && UpdateAvailable;
 
-    public bool ShowMoreActions => CanUninstall || CanUpdate;
+    public bool ShowMoreActions => CanUninstall || ShowUpdateAction;
 
     public bool NeedsOperator => !_operator.IsOperator;
 
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
 
     partial void OnNoticeChanged(string? value) => OnPropertyChanged(nameof(HasNotice));
+
+    partial void OnUpdateSummaryChanged(string? value) => OnPropertyChanged(nameof(HasUpdateSummary));
 
     partial void OnAttentionMessageChanged(string? value) => OnPropertyChanged(nameof(HasAttention));
 
@@ -229,7 +236,7 @@ public partial class EngineViewModel : ObservableObject
 
     public bool IsUninstallStillAvailable() => CanUninstall;
 
-    public bool IsUpdateStillAvailable() => CanUpdate;
+    public bool IsUpdateStillAvailable() => CanUpdate && UpdateAvailable;
 
     private async Task<bool> RunBusy(string? progress, Func<Task> action)
     {
@@ -340,6 +347,7 @@ public partial class EngineViewModel : ObservableObject
         OnPropertyChanged(nameof(CanDisable));
         OnPropertyChanged(nameof(CanUpdate));
         OnPropertyChanged(nameof(ShowUpdateAction));
+        OnPropertyChanged(nameof(HasUpdateSummary));
         OnPropertyChanged(nameof(CanPrimaryAction));
         OnPropertyChanged(nameof(ShowPrimaryAction));
         OnPropertyChanged(nameof(ShowMoreActions));
@@ -387,6 +395,17 @@ public partial class EngineViewModel : ObservableObject
         EngineVersion = string.IsNullOrWhiteSpace(status.EngineVersion) ? "—" : status.EngineVersion;
         PayloadVersion = string.IsNullOrWhiteSpace(status.PayloadVersion) ? "—" : status.PayloadVersion;
         UpdateAvailable = status.UpdateAvailable;
+        UpdateSummary = status.UpdateState switch
+        {
+            EngineUpdateState.UpdateAvailable => L.Format(
+                "engine.attention.update",
+                ("installed", string.IsNullOrWhiteSpace(status.EngineVersion) ? "—" : status.EngineVersion),
+                ("payload", string.IsNullOrWhiteSpace(status.PayloadVersion) ? "—" : status.PayloadVersion)),
+            EngineUpdateState.UpToDate => L.Format(
+                "engine.update.current",
+                ("version", string.IsNullOrWhiteSpace(status.EngineVersion) ? "—" : status.EngineVersion)),
+            _ => null
+        };
         _payloadReady = !string.IsNullOrWhiteSpace(status.PayloadVersion)
             || !string.IsNullOrWhiteSpace(status.EngineVersion)
             || status.UpdateAvailable;
@@ -469,16 +488,7 @@ public partial class EngineViewModel : ObservableObject
             return Shorten(status.Message, L.Get("engine.attention.degraded"));
         }
 
-        if (status.UpdateAvailable)
-        {
-            return L.Format(
-                "engine.attention.update",
-                ("installed", string.IsNullOrWhiteSpace(status.EngineVersion) ? "—" : status.EngineVersion),
-                ("payload", string.IsNullOrWhiteSpace(status.PayloadVersion) ? "—" : status.PayloadVersion));
-        }
-
-        return null;
-    }
+        return null;    }
 
     private void UpdatePrimaryActionPresentation()
     {

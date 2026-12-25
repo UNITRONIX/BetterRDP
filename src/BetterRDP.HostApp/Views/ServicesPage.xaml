@@ -1,0 +1,110 @@
+<Page
+    x:Class="BetterRDP.HostApp.Views.ServicesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:BetterRDP.HostApp.Localization"
+    Background="Transparent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="28,8,28,24" Spacing="14" MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="{loc:T Key=services.title}" />
+            <TextBlock
+                Opacity="0.75"
+                Text="{loc:T Key=services.intro}"
+                TextWrapping="Wrap" />
+
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
+                Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                Severity="Success" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.NeedsOperator, Mode=OneWay}"
+                Message="{loc:T Key=services.operatorhint}"
+                Severity="Informational" />
+
+            <Border Style="{StaticResource HostCardStyle}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Text="{loc:T Key=services.core.title}" />
+                        <TextBlock Opacity="0.75" Text="{loc:T Key=services.core.hint}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Opacity="0.7" Text="{loc:T Key=services.status}" />
+                        <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.Core.StatusText, Mode=OneWay}" />
+                    </StackPanel>
+                    <ComboBox
+                        x:Name="CoreMode"
+                        Header="{loc:T Key=services.mode.label}"
+                        HorizontalAlignment="Stretch"
+                        IsEnabled="{x:Bind ViewModel.Core.CanEdit, Mode=OneWay}"
+                        SelectedIndex="{x:Bind ViewModel.Core.StartModeIndex, Mode=OneWay}"
+                        SelectionChanged="CoreMode_SelectionChanged">
+                        <ComboBoxItem Content="{loc:T Key=services.mode.automatic}" />
+                        <ComboBoxItem Content="{loc:T Key=services.mode.delayed}" />
+                        <ComboBoxItem Content="{loc:T Key=services.mode.manual}" />
+                        <ComboBoxItem Content="{loc:T Key=services.mode.disabled}" />
+                    </ComboBox>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            Click="CoreStart_Click"
+                            Content="{loc:T Key=services.action.start}"
+                            IsEnabled="{x:Bind ViewModel.Core.CanStart, Mode=OneWay}" />
+                        <Button
+                            Click="CoreStop_Click"
+                            Content="{loc:T Key=services.action.stop}"
+                            IsEnabled="{x:Bind ViewModel.Core.CanStop, Mode=OneWay}" />
+                        <Button
+                            Click="CoreRestart_Click"
+                            Content="{loc:T Key=services.action.restart}"
+                            IsEnabled="{x:Bind ViewModel.Core.CanRestart, Mode=OneWay}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource HostCardStyle}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Text="{loc:T Key=services.connector.title}" />
+                        <TextBlock Opacity="0.75" Text="{loc:T Key=services.connector.hint}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Opacity="0.7" Text="{loc:T Key=services.status}" />
+                        <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.Connector.StatusText, Mode=OneWay}" />
+                    </StackPanel>
+                    <ComboBox
+                        x:Name="ConnectorMode"
+                        Header="{loc:T Key=services.mode.label}"
+                        HorizontalAlignment="Stretch"
+                        IsEnabled="{x:Bind ViewModel.Connector.CanEdit, Mode=OneWay}"
+                        SelectedIndex="{x:Bind ViewModel.Connector.StartModeIndex, Mode=OneWay}"
+                        SelectionChanged="ConnectorMode_SelectionChanged">
+                        <ComboBoxItem Content="{loc:T Key=services.mode.automatic}" />
+                        <ComboBoxItem Content="{loc:T Key=services.mode.delayed}" />
+                        <ComboBoxItem Content="{loc:T Key=services.mode.manual}" />
+                        <ComboBoxItem Content="{loc:T Key=services.mode.disabled}" />
+                    </ComboBox>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            Click="ConnectorStart_Click"
+                            Content="{loc:T Key=services.action.start}"
+                            IsEnabled="{x:Bind ViewModel.Connector.CanStart, Mode=OneWay}" />
+                        <Button
+                            Click="ConnectorStop_Click"
+                            Content="{loc:T Key=services.action.stop}"
+                            IsEnabled="{x:Bind ViewModel.Connector.CanStop, Mode=OneWay}" />
+                        <Button
+                            Click="ConnectorRestart_Click"
+                            Content="{loc:T Key=services.action.restart}"
+                            IsEnabled="{x:Bind ViewModel.Connector.CanRestart, Mode=OneWay}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

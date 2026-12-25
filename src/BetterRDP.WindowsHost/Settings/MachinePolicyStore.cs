@@ -40,6 +40,8 @@ public sealed class MachinePolicyStore : IHostPolicyStore
         _log = log;
     }
 
+    public bool Exists() => File.Exists(_path);
+
     public HostPolicy Load()
     {
         var policy = TryRead();

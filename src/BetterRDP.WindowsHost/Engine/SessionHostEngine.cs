@@ -156,50 +156,14 @@ public sealed class SessionHostEngine : ISessionHostEngine
         var payloadDll = EngineLayout.PayloadDllPath(_payloadRoot);
         var payloadVersion = ReadDllVersion(payloadDll)
             ?? TryReadManifestVersion(EngineLayout.PayloadIntegrityPath(_payloadRoot));
-        var updateAvailable = filesOnDisk && IsPayloadNewerThanInstalled();
+        var updateState = EngineUpdateEvaluator.Evaluate(installedVersion, payloadVersion, filesOnDisk);
 
         return status with
         {
             EngineVersion = installedVersion,
             PayloadVersion = payloadVersion,
-            UpdateAvailable = updateAvailable
+            UpdateState = updateState
         };
-    }
-
-    private bool IsPayloadNewerThanInstalled()
-    {
-        var payloadDir = EngineLayout.PayloadEngineDirectory(_payloadRoot);
-        var payloadDll = EngineLayout.PayloadDllPath(_payloadRoot);
-        var payloadIni = EngineLayout.PayloadIniPath(_payloadRoot);
-        if (!File.Exists(payloadDll) || !File.Exists(payloadIni))
-        {
-            return false;
-        }
-
-        if (PathsEqual(payloadDir, EngineLayout.ProgramFilesEngineDirectory))
-        {
-            // Same folder as Program Files (normal installed host) — Setup already wrote the files.
-            return false;
-        }
-
-        if (!EngineFileReplace.FilesHaveSameSha256(payloadDll, EngineLayout.ProgramFilesDllPath))
-        {
-            return true;
-        }
-
-        if (!EngineFileReplace.FilesHaveSameSha256(payloadIni, EngineLayout.ProgramFilesIniPath))
-        {
-            return true;
-        }
-
-        var payloadManifest = EngineLayout.PayloadIntegrityPath(_payloadRoot);
-        var installedManifest = EngineLayout.ProgramFilesIntegrityPath;
-        if (File.Exists(payloadManifest) && File.Exists(installedManifest))
-        {
-            return !EngineFileReplace.FilesHaveSameSha256(payloadManifest, installedManifest);
-        }
-
-        return File.Exists(payloadManifest) != File.Exists(installedManifest);
     }
 
     private static bool PathsEqual(string left, string right)
@@ -218,8 +182,7 @@ public sealed class SessionHostEngine : ISessionHostEngine
     }
 
     private static string? ReadDllVersion(string path)
-    {
-        if (!File.Exists(path))
+    {        if (!File.Exists(path))
         {
             return null;
         }

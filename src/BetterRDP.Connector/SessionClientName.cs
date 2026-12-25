@@ -26,4 +26,28 @@ public static class SessionClientName
         var random = RandomNumberGenerator.GetHexString(5).ToUpperInvariant();
         return prefix + random;
     }
+
+    public static bool IsGenerated(string? clientName)
+    {
+        if (string.IsNullOrEmpty(clientName) || clientName.Length != MaxWindowsLength)
+        {
+            return false;
+        }
+
+        if (!clientName.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        for (var index = Prefix.Length; index < clientName.Length; index++)
+        {
+            var value = clientName[index];
+            if (!Uri.IsHexDigit(value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

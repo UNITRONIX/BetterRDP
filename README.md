@@ -33,7 +33,7 @@ powershell -File scripts/build-installer.ps1
 
 If the HostApp XamlCompiler fails locally with `WMC9999` on a Polish locale, use the invariant-globalization command in [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md#local-winui-build-wmc9999-on-pl-pl). CI is already covered.
 
-`scripts/build-installer.ps1` publishes the host and builds `artifacts/setup/BetterRDP-Setup-<version>.exe` (Inno Setup, UAC, Start Menu / optional desktop shortcut, optional Windows service autostart, Add/Remove Programs uninstall that restores stock `termsrv` if the engine was linked). Requires [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
+`scripts/build-installer.ps1` publishes the host and builds `artifacts/setup/BetterRDP-Setup-<version>.exe` (Inno Setup, UAC, Start Menu / optional desktop shortcut, Windows services `BetterRDP` and `BetterRDP.Connector` installed to start with the system, Add/Remove Programs uninstall that restores stock `termsrv` if the engine was linked). Requires [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
 
 CI (`windows` job) builds the native engine, publishes the host, compiles the Setup EXE, and uploads a **BetterRDP-Setup** artifact on every push/PR to `dev`/`main`.
 

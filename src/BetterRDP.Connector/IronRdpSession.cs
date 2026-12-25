@@ -369,7 +369,7 @@ public sealed class IronRdpSession : IRdpBridgeSession
             {
                 await _sessions.DisconnectAsync(sessionId, CancellationToken.None)
                     .WaitAsync(TimeSpan.FromSeconds(5));
-                _log.Info(nameof(IronRdpSession), $"Disconnected Windows session {sessionId}; it stays logged in for reconnect.");
+                _log.Info(nameof(IronRdpSession), $"Disconnected Windows session {sessionId}; reconnect is possible within the cleanup grace period, after which the session is logged off.");
             }
         }
         catch (Exception exception)

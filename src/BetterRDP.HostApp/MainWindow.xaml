@@ -65,6 +65,7 @@
                         <FontIcon Glyph="&#xE753;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem x:Name="NavServices" Icon="Clock" Tag="services" />
                 <NavigationViewItem x:Name="NavSettings" Icon="Setting" Tag="settings" />
             </NavigationView.MenuItems>
             <Grid>

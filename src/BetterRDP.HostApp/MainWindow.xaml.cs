@@ -25,7 +25,6 @@ public sealed partial class MainWindow : Window
     private HostEventWatcher? _watcher;
     private bool _navigationReady;
     private bool _exitRequested;
-    private bool _exitInProgress;
     private bool _trayReady;
 
     public OperatorModeViewModel Operator { get; }
@@ -122,6 +121,7 @@ public sealed partial class MainWindow : Window
         "connection" => new ConnectionPage(App.Services.GetRequiredService<ConnectionViewModel>()),
         "engine" => new EnginePage(App.Services.GetRequiredService<EngineViewModel>()),
         "betterdesk" => new BetterDeskPage(App.Services.GetRequiredService<BetterDeskViewModel>()),
+        "services" => new ServicesPage(App.Services.GetRequiredService<ServicesViewModel>()),
         "settings" => new SettingsPage(App.Services.GetRequiredService<SettingsViewModel>()),
         _ => new SessionsPage(App.Services.GetRequiredService<SessionsViewModel>())
     };
@@ -148,6 +148,7 @@ public sealed partial class MainWindow : Window
         NavConnection.Content = L.Get("nav.connection");
         NavEngine.Content = L.Get("nav.engine");
         NavBetterDesk.Content = L.Get("nav.betterdesk");
+        NavServices.Content = L.Get("nav.services");
         NavSettings.Content = L.Get("nav.settings");
         ViewerBanner.Message = L.Get("shell.viewer");
     }
@@ -210,7 +211,7 @@ public sealed partial class MainWindow : Window
             }
 
             _showCommand.ExecuteRequested += (_, _) => DispatcherQueue.TryEnqueue(ShowFromTrayCore);
-            _exitCommand.ExecuteRequested += (_, _) => DispatcherQueue.TryEnqueue(() => _ = ExitFromTrayAsync());
+            _exitCommand.ExecuteRequested += (_, _) => DispatcherQueue.TryEnqueue(ExitFromTrayCore);
             ApplyTrayMenu();
 
             AppTrayIcon.LeftClickCommand = _showCommand;
@@ -282,76 +283,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task ExitFromTrayAsync()
-    {
-        if (_exitRequested || _exitInProgress)
-        {
-            return;
-        }
-
-        _exitInProgress = true;
-        try
-        {
-            ShowFromTrayCore();
-            var session = App.Services.GetRequiredService<IOperatorSession>();
-            bool unlocked;
-            try
-            {
-                unlocked = await session.TryUnlockAsync();
-            }
-            catch (Exception exception)
-            {
-                App.Services.GetRequiredService<IAppLog>().Warning(nameof(MainWindow), exception.Message);
-                await ShowExitDeniedAsync(exception.Message);
-                return;
-            }
-
-            if (!unlocked)
-            {
-                return;
-            }
-
-            try
-            {
-                App.Services.GetRequiredService<IStartupRegistration>().StopUntilNextBoot();
-            }
-            catch (Exception exception)
-            {
-                App.Services.GetRequiredService<IAppLog>().Error(nameof(MainWindow), exception.Message, exception);
-                await ShowExitDeniedAsync(exception.Message);
-                return;
-            }
-
-            ExitFromTrayCore();
-        }
-        finally
-        {
-            if (!_exitRequested)
-            {
-                _exitInProgress = false;
-            }
-        }
-    }
-
-    private async Task ShowExitDeniedAsync(string message)
-    {
-        if (Content.XamlRoot is null)
-        {
-            return;
-        }
-
-        var dialog = new ContentDialog
-        {
-            Title = L.Get("tray.exit"),
-            Content = message,
-            CloseButtonText = L.Get("common.cancel"),
-            XamlRoot = Content.XamlRoot
-        };
-        await dialog.ShowAsync();
-    }
-
     private void ExitFromTrayCore()
     {
+        if (_exitRequested)
+        {
+            return;
+        }
+
         _exitRequested = true;
         _watcher?.Stop();
         try

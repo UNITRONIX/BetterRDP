@@ -24,7 +24,6 @@ public sealed partial class SettingsPage : Page
         _loading = true;
         await ViewModel.LoadAsync();
         RefreshBox.Value = ViewModel.RefreshIntervalSeconds;
-        StartupToggle.IsOn = ViewModel.LaunchAtStartup;
         TrayNotificationsToggle.IsOn = ViewModel.TrayNotificationsEnabled;
         IdleDisconnectToggle.IsOn = ViewModel.IdleDisconnectEnabled;
         IdleMinutesBox.Value = ViewModel.IdleDisconnectMinutes;
@@ -55,24 +54,6 @@ public sealed partial class SettingsPage : Page
         }
 
         ViewModel.UpdateRefresh(seconds);
-    }
-
-    private void StartupToggle_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_loading || StartupToggle.IsOn == ViewModel.LaunchAtStartup)
-        {
-            return;
-        }
-
-        ViewModel.UpdateStartup(StartupToggle.IsOn);
-        if (StartupToggle.IsOn == ViewModel.LaunchAtStartup)
-        {
-            return;
-        }
-
-        _loading = true;
-        StartupToggle.IsOn = ViewModel.LaunchAtStartup;
-        _loading = false;
     }
 
     private void TrayNotificationsToggle_Toggled(object sender, RoutedEventArgs e)

@@ -5,7 +5,6 @@ using BetterRDP.Core.Models;
 using BetterRDP.Core.Services;
 using BetterRDP.Core.Sessions;
 using BetterRDP.HostApp.Services;
-using BetterRDP.WindowsHost.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BetterRDP.HostApp.ViewModels;
@@ -13,7 +12,7 @@ namespace BetterRDP.HostApp.ViewModels;
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly IAppSettingsStore _store;
-    private readonly IStartupRegistration _startup;
+    private readonly IHostPolicyStore _policyStore;
     private readonly IRdpListenerConfig _listener;
     private readonly IThemeApplier _theme;
     private readonly IAppLog _log;
@@ -21,14 +20,14 @@ public partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         IAppSettingsStore store,
-        IStartupRegistration startup,
+        IHostPolicyStore policyStore,
         IRdpListenerConfig listener,
         IThemeApplier theme,
         IAppLog log,
         IOperatorSession operatorSession)
     {
         _store = store;
-        _startup = startup;
+        _policyStore = policyStore;
         _listener = listener;
         _theme = theme;
         _log = log;
@@ -53,9 +52,6 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private int refreshIntervalSeconds = AppSettings.DefaultRefreshIntervalSeconds;
-
-    [ObservableProperty]
-    private bool launchAtStartup;
 
     [ObservableProperty]
     private AppTheme theme;
@@ -106,20 +102,12 @@ public partial class SettingsViewModel : ObservableObject
         RefreshIntervalSeconds = settings.RefreshIntervalSeconds;
         Theme = settings.Theme;
         TrayNotificationsEnabled = settings.TrayNotificationsEnabled;
-        IdleDisconnectEnabled = settings.IdleDisconnectEnabled;
-        IdleDisconnectMinutes = SessionIdlePolicy.ClampMinutes(settings.IdleDisconnectMinutes);
+        var policy = _policyStore.Load();
+        IdleDisconnectEnabled = policy.IdleDisconnectEnabled;
+        IdleDisconnectMinutes = SessionIdlePolicy.ClampMinutes(policy.IdleDisconnectMinutes);
         Language = string.IsNullOrWhiteSpace(settings.Language) ? "en" : settings.Language;
         LogDirectory = _log.DirectoryPath;
         RefreshRecentErrors();
-        try
-        {
-            LaunchAtStartup = _startup.IsEnabled();
-        }
-        catch (Exception exception)
-        {
-            ReportError(exception);
-            LaunchAtStartup = settings.LaunchAtStartup;
-        }
 
         try
         {
@@ -158,28 +146,6 @@ public partial class SettingsViewModel : ObservableObject
         _operator.NoteActivity();
     }
 
-    public void UpdateStartup(bool enabled)
-    {
-        if (!EnsureCanMutate())
-        {
-            return;
-        }
-
-        try
-        {
-            _startup.SetEnabled(enabled, BetterRdpBackgroundService.ResolveExecutablePath());
-            Save(settings => settings.LaunchAtStartup = enabled);
-            LaunchAtStartup = enabled;
-            ErrorMessage = null;
-            Notice = enabled ? L.Get("settings.notice.startup") : L.Get("settings.notice.startupoff");
-            _operator.NoteActivity();
-        }
-        catch (Exception exception)
-        {
-            ReportError(exception);
-        }
-    }
-
     public void UpdateTheme(AppTheme theme)
     {
         if (!EnsureCanMutate())
@@ -216,10 +182,21 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        Save(settings => settings.IdleDisconnectEnabled = enabled);
-        IdleDisconnectEnabled = enabled;
-        Notice = L.Get("settings.notice.idle");
-        _operator.NoteActivity();
+        try
+        {
+            var policy = _policyStore.Load();
+            policy.IdleDisconnectEnabled = enabled;
+            _policyStore.Save(policy, Environment.UserName);
+            Save(settings => settings.IdleDisconnectEnabled = enabled);
+            IdleDisconnectEnabled = enabled;
+            ErrorMessage = null;
+            Notice = L.Get("settings.notice.idle");
+            _operator.NoteActivity();
+        }
+        catch (Exception exception)
+        {
+            ReportError(exception);
+        }
     }
 
     public void UpdateIdleDisconnectMinutes(int minutes)
@@ -229,11 +206,22 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        minutes = SessionIdlePolicy.ClampMinutes(minutes);
-        Save(settings => settings.IdleDisconnectMinutes = minutes);
-        IdleDisconnectMinutes = minutes;
-        Notice = L.Get("settings.notice.idle");
-        _operator.NoteActivity();
+        try
+        {
+            minutes = SessionIdlePolicy.ClampMinutes(minutes);
+            var policy = _policyStore.Load();
+            policy.IdleDisconnectMinutes = minutes;
+            _policyStore.Save(policy, Environment.UserName);
+            Save(settings => settings.IdleDisconnectMinutes = minutes);
+            IdleDisconnectMinutes = minutes;
+            ErrorMessage = null;
+            Notice = L.Get("settings.notice.idle");
+            _operator.NoteActivity();
+        }
+        catch (Exception exception)
+        {
+            ReportError(exception);
+        }
     }
 
     public async Task ApplyPortAsync(int port)

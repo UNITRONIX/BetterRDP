@@ -28,7 +28,9 @@ builder.Services.AddSingleton<ISessionHostEngine, SessionHostEngine>();
 builder.Services.AddSingleton<ISessionMonitor, WtsSessionMonitor>();
 builder.Services.AddSingleton<ConnectorLoginThrottle>();
 builder.Services.AddSingleton<IRdpBridge, IronRdpBridge>();
+builder.Services.AddSingleton<DisconnectedSessionCleanup>();
 builder.Services.AddHostedService<ConnectorWorker>();
+builder.Services.AddHostedService<DisconnectedSessionCleanupWorker>();
 builder.Build().Run();
 return 0;
 

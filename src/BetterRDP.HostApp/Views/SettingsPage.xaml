@@ -31,13 +31,6 @@
                 SmallChange="1"
                 ValueChanged="RefreshBox_ValueChanged" />
             <ToggleSwitch
-                x:Name="StartupToggle"
-                Header="{loc:T Key=settings.startup.header}"
-                IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"
-                OnContent="{loc:T Key=common.enabled}"
-                OffContent="{loc:T Key=common.disabled}"
-                Toggled="StartupToggle_Toggled" />
-            <ToggleSwitch
                 x:Name="TrayNotificationsToggle"
                 Header="{loc:T Key=settings.tray.header}"
                 IsEnabled="{x:Bind ViewModel.CanMutateSettings, Mode=OneWay}"

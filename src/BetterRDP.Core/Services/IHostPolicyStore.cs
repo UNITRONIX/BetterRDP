@@ -9,6 +9,8 @@ namespace BetterRDP.Core.Services;
 /// </summary>
 public interface IHostPolicyStore
 {
+    bool Exists();
+
     HostPolicy Load();
 
     /// <summary>

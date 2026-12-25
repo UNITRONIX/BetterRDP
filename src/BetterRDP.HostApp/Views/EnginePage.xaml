@@ -103,6 +103,11 @@
                             Text="{x:Bind ViewModel.PrimaryActionHint, Mode=OneWay}"
                             TextWrapping="Wrap"
                             Visibility="{x:Bind ViewModel.HasPrimaryActionHint, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBlock
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.UpdateSummary, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind ViewModel.HasUpdateSummary, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
 
                     <Expander

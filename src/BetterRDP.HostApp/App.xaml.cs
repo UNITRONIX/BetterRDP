@@ -29,6 +29,20 @@ public partial class App : Application
         Services.GetRequiredService<IAppLog>().Info(nameof(App), L.Get("app.starting"));
         try
         {
+            var policies = Services.GetRequiredService<IHostPolicyStore>();
+            if (!policies.Exists())
+            {
+                var legacy = Services.GetRequiredService<IAppSettingsStore>().Load();
+                policies.Save(LegacyPolicyMigration.FromLegacy(legacy), Environment.UserName);
+            }
+        }
+        catch (Exception exception)
+        {
+            Services.GetRequiredService<IAppLog>().Warning(nameof(App), "Legacy policy migration failed: " + exception.Message);
+        }
+
+        try
+        {
             Services.GetRequiredService<IStartupRegistration>().RemoveLegacyUserLoginEntry();
         }
         catch (Exception exception)
@@ -81,6 +95,7 @@ public partial class App : Application
         services.AddSingleton<ConnectorStatusStore>();
         services.AddSingleton<BetterDeskPairingClient>();
         services.AddSingleton<BetterDeskViewModel>();
+        services.AddSingleton<ServicesViewModel>();
         services.AddSingleton<SettingsViewModel>();
         return services.BuildServiceProvider();
     }

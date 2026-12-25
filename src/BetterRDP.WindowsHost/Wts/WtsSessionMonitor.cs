@@ -89,6 +89,7 @@ public sealed class WtsSessionMonitor : ISessionMonitor
                 var client = QueryString(info.SessionId, WtsNative.InfoClass.ClientName);
                 var protocol = QueryInt16(info.SessionId, WtsNative.InfoClass.ClientProtocolType);
                 var address = QueryAddress(info.SessionId);
+                var wtsInfo = QueryWtsInfo(info.SessionId);
                 sessions.Add(new HostSession(
                     info.SessionId,
                     user ?? "",
@@ -98,7 +99,9 @@ public sealed class WtsSessionMonitor : ISessionMonitor
                     string.IsNullOrWhiteSpace(client) ? null : client,
                     address,
                     station,
-                    current.HasValue && current.Value == info.SessionId));
+                    current.HasValue && current.Value == info.SessionId,
+                    ConnectedUtc: FromFileTimeUtc(wtsInfo?.ConnectTime ?? 0),
+                    DisconnectedUtc: FromFileTimeUtc(wtsInfo?.DisconnectTime ?? 0)));
             }
 
             return sessions;
@@ -121,32 +124,64 @@ public sealed class WtsSessionMonitor : ISessionMonitor
 
     private static TimeSpan? QueryIdleDuration(int sessionId)
     {
+        if (QueryWtsInfo(sessionId) is not { } info
+            || info.LastInputTime <= 0
+            || info.CurrentTime <= 0
+            || info.CurrentTime < info.LastInputTime)
+        {
+            return null;
+        }
+
+        // WTSINFO times are FILETIME (100-ns ticks since 1601).
+        return TimeSpan.FromTicks(info.CurrentTime - info.LastInputTime);
+    }
+
+    private static WtsNative.WtsInfo? QueryWtsInfo(int sessionId)
+    {
         if (!WtsNative.WTSQuerySessionInformation(
                 WtsNative.CurrentServer,
                 sessionId,
                 WtsNative.InfoClass.SessionInfo,
                 out var buffer,
-                out var bytes)
-            || buffer == IntPtr.Zero
-            || bytes < Marshal.SizeOf<WtsNative.WtsInfo>())
+                out var bytes))
+        {
+            return null;
+        }
+
+        if (buffer == IntPtr.Zero || bytes < Marshal.SizeOf<WtsNative.WtsInfo>())
+        {
+            if (buffer != IntPtr.Zero)
+            {
+                WtsNative.WTSFreeMemory(buffer);
+            }
+
+            return null;
+        }
+
+        try
+        {
+            return Marshal.PtrToStructure<WtsNative.WtsInfo>(buffer);
+        }
+        finally
+        {
+            WtsNative.WTSFreeMemory(buffer);
+        }
+    }
+
+    private static DateTimeOffset? FromFileTimeUtc(long value)
+    {
+        if (value <= 0)
         {
             return null;
         }
 
         try
         {
-            var info = Marshal.PtrToStructure<WtsNative.WtsInfo>(buffer);
-            if (info.LastInputTime <= 0 || info.CurrentTime <= 0 || info.CurrentTime < info.LastInputTime)
-            {
-                return null;
-            }
-
-            // WTSINFO times are FILETIME (100-ns ticks since 1601).
-            return TimeSpan.FromTicks(info.CurrentTime - info.LastInputTime);
+            return new DateTimeOffset(DateTime.FromFileTimeUtc(value));
         }
-        finally
+        catch (ArgumentOutOfRangeException)
         {
-            WtsNative.WTSFreeMemory(buffer);
+            return null;
         }
     }
 

@@ -69,8 +69,8 @@ Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-polish.UpgradeWelcome=Wykryto zainstalowaną wersję BetterRDP %1.%n%nSetup zaktualizuje ją do %2 bez zmiany katalogu ani zadań autostartu.%n%nKliknij Dalej, aby kontynuować.
-english.UpgradeWelcome=An existing BetterRDP %1 install was found.%n%nSetup will update it to %2 without changing the install folder or autostart tasks.%n%nClick Next to continue.
+polish.UpgradeWelcome=Wykryto zainstalowaną wersję BetterRDP %1.%n%nSetup zaktualizuje ją do %2 bez zmiany katalogu ani trybów uruchamiania usług.%n%nKliknij Dalej, aby kontynuować.
+english.UpgradeWelcome=An existing BetterRDP %1 install was found.%n%nSetup will update it to %2 without changing the install folder or service start modes.%n%nClick Next to continue.
 polish.UpgradeReady=Aktualizacja BetterRDP z %1 do %2.%n%nPliki zostaną zastąpione w:%n%3%n%nUsługa i host zostaną zatrzymane na czas aktualizacji.
 english.UpgradeReady=Updating BetterRDP from %1 to %2.%n%nFiles will be replaced in:%n%3%n%nThe service and host will stop briefly during the update.
 polish.UpgradeSame=Ponowna instalacja BetterRDP %1 (naprawa / odświeżenie plików).%n%nKatalog:%n%2
@@ -80,7 +80,6 @@ english.UpgradeButton=&Update
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "Uruchom usługę BetterRDP przy starcie systemu"; GroupDescription: "Autostart:"; Flags: checkedonce
 
 [Files]
 Source: "{#HostPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.lnk"
@@ -340,31 +339,28 @@ var
   BinPath: String;
   ResultCode: Integer;
 begin
-  RunSc('stop BetterRDP.Connector');
-  Sleep(400);
-  RunSc('delete BetterRDP.Connector');
-  Sleep(400);
-  if not WizardIsTaskSelected('autostart') then
-    Exit;
-
   BinPath := ExpandConstant('{app}\Connector\BetterRDP.Connector.exe');
   if not FileExists(BinPath) then
   begin
     Log('Connector executable missing: ' + BinPath);
     Exit;
   end;
-  if not Exec(
-    ExpandConstant('{sys}\sc.exe'),
-    'create BetterRDP.Connector binPath= "' + BinPath + '" start= delayed-auto DisplayName= "BetterRDP Connector" obj= LocalSystem depend= TermService',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+
+  if not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\BetterRDP.Connector') then
   begin
-    Log('sc create BetterRDP.Connector did not start');
-    Exit;
-  end;
-  if ResultCode <> 0 then
-  begin
-    Log('sc create BetterRDP.Connector exit ' + IntToStr(ResultCode));
-    Exit;
+    if not Exec(
+      ExpandConstant('{sys}\sc.exe'),
+      'create BetterRDP.Connector binPath= "' + BinPath + '" start= delayed-auto DisplayName= "BetterRDP Connector" obj= LocalSystem depend= TermService',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      Log('sc create BetterRDP.Connector did not start');
+      Exit;
+    end;
+    if ResultCode <> 0 then
+    begin
+      Log('sc create BetterRDP.Connector exit ' + IntToStr(ResultCode));
+      Exit;
+    end;
   end;
 
   RunSc('description BetterRDP.Connector "Łączy BetterRDP z serwerem BetterDesk dla sesji zdalnych w przeglądarce."');
@@ -388,26 +384,22 @@ var
   BinPath: String;
   ResultCode: Integer;
 begin
-  RunSc('stop BetterRDP');
-  Sleep(400);
-  RunSc('delete BetterRDP');
-  Sleep(400);
-  if not WizardIsTaskSelected('autostart') then
-    Exit;
-
   BinPath := ExpandConstant('{app}\BetterRDP.Service.exe');
-  if not Exec(
-    ExpandConstant('{sys}\sc.exe'),
-    'create BetterRDP binPath= "' + BinPath + '" start= auto DisplayName= "BetterRDP" obj= LocalSystem',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  if not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\BetterRDP') then
   begin
-    Log('sc create did not start');
-    Exit;
-  end;
-  if ResultCode <> 0 then
-  begin
-    Log('sc create exit ' + IntToStr(ResultCode));
-    Exit;
+    if not Exec(
+      ExpandConstant('{sys}\sc.exe'),
+      'create BetterRDP binPath= "' + BinPath + '" start= auto DisplayName= "BetterRDP" obj= LocalSystem',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      Log('sc create did not start');
+      Exit;
+    end;
+    if ResultCode <> 0 then
+    begin
+      Log('sc create exit ' + IntToStr(ResultCode));
+      Exit;
+    end;
   end;
 
   RunSc('description BetterRDP "Utrzymuje nasłuch pulpitu zdalnego BetterRDP przed zalogowaniem."');
