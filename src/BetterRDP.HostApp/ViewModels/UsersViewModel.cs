@@ -117,6 +117,8 @@ public partial class UsersViewModel : ObservableObject
     public bool CanEditLocalState
         => CanEditSelection && SelectedUser is { IsLocal: true, IsStatusKnown: true };
 
+    public bool CanDeleteSelected => CanEditLocalState;
+
     public bool HasPendingChanges
     {
         get
@@ -418,6 +420,32 @@ public partial class UsersViewModel : ObservableObject
         }
     }
 
+    /// <summary>Permanently deletes a local Windows account.</summary>
+    public async Task DeleteAsync(RdpUser user)
+    {
+        IsBusy = true;
+        try
+        {
+            if (!user.IsLocal || !user.IsStatusKnown)
+            {
+                ShowError(L.Get("users.delete.localonly"));
+                return;
+            }
+
+            await _directory.DeleteLocalUserAsync(user.AccountName, CancellationToken.None);
+            ShowSuccess(L.Format("users.deleted", ("account", user.AccountName)));
+            await RefreshAsync();
+        }
+        catch (Exception exception)
+        {
+            ReportError(exception);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     /// <summary>Sets a new password for a local account.</summary>
     public async Task SetPasswordAsync(RdpUser user, string password, string confirmation)
     {
@@ -569,6 +597,7 @@ public partial class UsersViewModel : ObservableObject
         OnPropertyChanged(nameof(PendingGrantRetryLabel));
         OnPropertyChanged(nameof(IsDomainSelection));
         OnPropertyChanged(nameof(CanEditLocalState));
+        OnPropertyChanged(nameof(CanDeleteSelected));
         OnPropertyChanged(nameof(HasPendingChanges));
         OnPropertyChanged(nameof(CanSaveChanges));
     }

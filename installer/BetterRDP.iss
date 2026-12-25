@@ -32,6 +32,12 @@ AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+DisableDirPage=auto
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+UsePreviousSetupType=yes
+UsePreviousLanguage=yes
+DirExistsWarning=no
 LicenseFile=..\LICENSE
 OutputDir={#OutputDir}
 OutputBaseFilename=BetterRDP-Setup-{#MyAppVersion}
@@ -52,7 +58,7 @@ VersionInfoDescription={#MyAppName} Setup
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppVersion}
 CloseApplications=yes
-CloseApplicationsFilter=BetterRDP.exe
+CloseApplicationsFilter=BetterRDP.exe,BetterRDP.Connector.exe
 RestartApplications=no
 UsedUserAreasWarning=no
 ; Show UAC shield on the Next/Install button path
@@ -62,9 +68,18 @@ AlwaysRestart=no
 Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+polish.UpgradeWelcome=Wykryto zainstalowaną wersję BetterRDP %1.%n%nSetup zaktualizuje ją do %2 bez zmiany katalogu ani trybów uruchamiania usług.%n%nKliknij Dalej, aby kontynuować.
+english.UpgradeWelcome=An existing BetterRDP %1 install was found.%n%nSetup will update it to %2 without changing the install folder or service start modes.%n%nClick Next to continue.
+polish.UpgradeReady=Aktualizacja BetterRDP z %1 do %2.%n%nPliki zostaną zastąpione w:%n%3%n%nUsługa i host zostaną zatrzymane na czas aktualizacji.
+english.UpgradeReady=Updating BetterRDP from %1 to %2.%n%nFiles will be replaced in:%n%3%n%nThe service and host will stop briefly during the update.
+polish.UpgradeSame=Ponowna instalacja BetterRDP %1 (naprawa / odświeżenie plików).%n%nKatalog:%n%2
+english.UpgradeSame=Reinstalling BetterRDP %1 (repair / refresh files).%n%nFolder:%n%2
+polish.UpgradeButton=&Aktualizuj
+english.UpgradeButton=&Update
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "Uruchom usługę BetterRDP przy starcie systemu"; GroupDescription: "Autostart:"; Flags: checkedonce
 
 [Files]
 Source: "{#HostPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,*.lnk"
@@ -93,10 +108,91 @@ const
   TermServiceParametersKey = 'SYSTEM\CurrentControlSet\Services\TermService\Parameters';
   DefaultServiceDll = '%SystemRoot%\System32\termsrv.dll';
   OurEngineDllLeaf = 'BetterRDP.SessionEngine.dll';
+  // Uninstall key is {AppId}_is1 — braces must be string-concatenated ({...} is a Pascal comment).
+  UninstallRegKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + '{' + 'A7C3E9F1-4B2D-4E8A-9C1F-6D5B8A0E2F34}_is1';
 
 var
   KillResultCode: Integer;
   EngineWasLinked: Boolean;
+  IsUpgradeInstall: Boolean;
+  PreviousVersion: String;
+
+function QueryInstalledVersion: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, UninstallRegKey, 'DisplayVersion', Result) then
+    Exit;
+  if IsWin64 and RegQueryStringValue(HKLM32, UninstallRegKey, 'DisplayVersion', Result) then
+    Exit;
+  Result := '';
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  PreviousVersion := QueryInstalledVersion;
+  IsUpgradeInstall := PreviousVersion <> '';
+  if not IsUpgradeInstall then
+    IsUpgradeInstall :=
+      RegKeyExists(HKLM, UninstallRegKey)
+      or (IsWin64 and RegKeyExists(HKLM32, UninstallRegKey));
+  if IsUpgradeInstall and (PreviousVersion = '') then
+    PreviousVersion := '?';
+  Result := True;
+end;
+
+procedure InitializeWizard;
+begin
+  if not IsUpgradeInstall then
+    Exit;
+
+  WizardForm.WelcomeLabel2.Caption :=
+    FmtMessage(CustomMessage('UpgradeWelcome'), [PreviousVersion, '{#MyAppVersion}']);
+  WizardForm.NextButton.Caption := CustomMessage('UpgradeButton');
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if not IsUpgradeInstall then
+    Exit;
+
+  { Keep Welcome + Ready so the user sees from→to, skip the rest of the wizard. }
+  case PageID of
+    wpLicense, wpPassword, wpInfoBefore, wpUserInfo,
+    wpSelectDir, wpSelectComponents, wpSelectProgramGroup,
+    wpSelectTasks, wpInfoAfter:
+      Result := True;
+  end;
+end;
+
+function UpdateReadyMemo(
+  Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  if not IsUpgradeInstall then
+  begin
+    Result := MemoDirInfo;
+    if MemoTasksInfo <> '' then
+      Result := Result + NewLine + NewLine + MemoTasksInfo;
+    Exit;
+  end;
+
+  if SameText(PreviousVersion, '{#MyAppVersion}') then
+    Result := FmtMessage(CustomMessage('UpgradeSame'), [PreviousVersion, ExpandConstant('{app}')])
+  else
+    Result := FmtMessage(CustomMessage('UpgradeReady'), [PreviousVersion, '{#MyAppVersion}', ExpandConstant('{app}')]);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if not IsUpgradeInstall then
+    Exit;
+
+  if CurPageID = wpReady then
+    WizardForm.NextButton.Caption := CustomMessage('UpgradeButton')
+  else if CurPageID = wpWelcome then
+    WizardForm.NextButton.Caption := CustomMessage('UpgradeButton');
+end;
 
 function IsOurServiceDll(const Path: String): Boolean;
 var
@@ -232,31 +328,78 @@ begin
   Exec('taskkill.exe', '/IM BetterRDP.Service.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
 end;
 
+procedure StopConnectorService;
+begin
+  RunSc('stop BetterRDP.Connector');
+  Exec('taskkill.exe', '/IM BetterRDP.Connector.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+end;
+
+procedure InstallConnectorService;
+var
+  BinPath: String;
+  ResultCode: Integer;
+begin
+  BinPath := ExpandConstant('{app}\Connector\BetterRDP.Connector.exe');
+  if not FileExists(BinPath) then
+  begin
+    Log('Connector executable missing: ' + BinPath);
+    Exit;
+  end;
+
+  if not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\BetterRDP.Connector') then
+  begin
+    if not Exec(
+      ExpandConstant('{sys}\sc.exe'),
+      'create BetterRDP.Connector binPath= "' + BinPath + '" start= delayed-auto DisplayName= "BetterRDP Connector" obj= LocalSystem depend= TermService',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      Log('sc create BetterRDP.Connector did not start');
+      Exit;
+    end;
+    if ResultCode <> 0 then
+    begin
+      Log('sc create BetterRDP.Connector exit ' + IntToStr(ResultCode));
+      Exit;
+    end;
+  end;
+
+  RunSc('description BetterRDP.Connector "Łączy BetterRDP z serwerem BetterDesk dla sesji zdalnych w przeglądarce."');
+  RunSc('start BetterRDP.Connector');
+end;
+
+procedure CleanConnectorData;
+var
+  DataDir: String;
+begin
+  DataDir := ExpandConstant('{commonappdata}\BetterRDP');
+  DeleteFile(DataDir + '\BetterDesk.json');
+  DeleteFile(DataDir + '\BetterDesk.json.tmp');
+  DeleteFile(DataDir + '\BetterDesk.status.json');
+  DeleteFile(DataDir + '\BetterDesk.status.json.tmp');
+  RemoveDir(DataDir);
+end;
+
 procedure InstallBackgroundService;
 var
   BinPath: String;
   ResultCode: Integer;
 begin
-  RunSc('stop BetterRDP');
-  Sleep(400);
-  RunSc('delete BetterRDP');
-  Sleep(400);
-  if not WizardIsTaskSelected('autostart') then
-    Exit;
-
   BinPath := ExpandConstant('{app}\BetterRDP.Service.exe');
-  if not Exec(
-    ExpandConstant('{sys}\sc.exe'),
-    'create BetterRDP binPath= "' + BinPath + '" start= auto DisplayName= "BetterRDP" obj= LocalSystem',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  if not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\BetterRDP') then
   begin
-    Log('sc create did not start');
-    Exit;
-  end;
-  if ResultCode <> 0 then
-  begin
-    Log('sc create exit ' + IntToStr(ResultCode));
-    Exit;
+    if not Exec(
+      ExpandConstant('{sys}\sc.exe'),
+      'create BetterRDP binPath= "' + BinPath + '" start= auto DisplayName= "BetterRDP" obj= LocalSystem',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      Log('sc create did not start');
+      Exit;
+    end;
+    if ResultCode <> 0 then
+    begin
+      Log('sc create exit ' + IntToStr(ResultCode));
+      Exit;
+    end;
   end;
 
   RunSc('description BetterRDP "Utrzymuje nasłuch pulpitu zdalnego BetterRDP przed zalogowaniem."');
@@ -271,16 +414,21 @@ begin
     { Upgrade path: engine was linked before PrepareToInstall unlocked the DLL. }
     if EngineWasLinked then
       RelinkEngineServiceDll;
+    { Connector depends on TermService, so install/start it after the relink restart. }
+    InstallConnectorService;
   end;
 end;
 
 function InitializeUninstall(): Boolean;
 begin
-  { Stop the elevated host and the background service before removing files. }
+  { Stop the elevated host and the background services before removing files. }
   Exec('taskkill.exe', '/IM BetterRDP.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+  StopConnectorService;
+  RunSc('delete BetterRDP.Connector');
   StopBackgroundService;
   RunSc('delete BetterRDP');
   RestoreTermServiceFromUninstall;
+  CleanConnectorData;
   Result := True;
 end;
 
@@ -291,6 +439,7 @@ begin
   NeedsRestart := False;
   EngineWasLinked := False;
   Exec('taskkill.exe', '/IM BetterRDP.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+  StopConnectorService;
   StopBackgroundService;
 
   { TermService keeps BetterRDP.SessionEngine.dll mapped while ServiceDll points at it.

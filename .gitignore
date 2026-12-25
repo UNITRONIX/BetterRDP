@@ -52,6 +52,7 @@ project.fragment.lock.json
 /SessionEngine.exp
 /SessionEngine.lib
 /SessionEngine.dll
+native/BetterRDP.SessionEngine/SessionEngineVersion.h
 
 # MSBuild / WinUI packaging leftovers
 *_wpftmp.csproj

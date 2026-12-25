@@ -1,14 +1,18 @@
-﻿$ErrorActionPreference = "Stop"
+﻿param([string]$Version)
+$ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root "artifacts\host"
 $exeName = "BetterRDP.exe"
 $shortcutName = "BetterRDP.lnk"
+$versionArgs = @()
+if ($Version) { $versionArgs = @("-p:Version=$Version") }
 
 dotnet publish (Join-Path $root "src\BetterRDP.HostApp\BetterRDP.HostApp.csproj") `
     -c Release `
     -r win-x64 `
     --self-contained true `
-    -o $out
+    -o $out `
+    @versionArgs
 
 $exePath = Join-Path $out $exeName
 if (-not (Test-Path $exePath)) {
@@ -31,13 +35,36 @@ dotnet publish (Join-Path $root "src\BetterRDP.Service\BetterRDP.Service.csproj"
     --self-contained true `
     -o $serviceStage `
     -p:PublishSingleFile=true `
-    -p:IncludeNativeLibrariesForSelfExtract=true
+    -p:IncludeNativeLibrariesForSelfExtract=true `
+    @versionArgs
 
 $serviceExe = Join-Path $serviceStage "BetterRDP.Service.exe"
 if (-not (Test-Path $serviceExe)) {
     throw "Publish did not produce BetterRDP.Service.exe in $serviceStage."
 }
 Copy-Item $serviceExe (Join-Path $out "BetterRDP.Service.exe") -Force
+
+$connectorStage = Join-Path $root "artifacts\connector"
+if (Test-Path $connectorStage) {
+    Remove-Item $connectorStage -Recurse -Force
+}
+dotnet publish (Join-Path $root "src\BetterRDP.Connector\BetterRDP.Connector.csproj") `
+    -c Release `
+    -r win-x64 `
+    --self-contained true `
+    -o $connectorStage `
+    @versionArgs
+
+$connectorExe = Join-Path $connectorStage "BetterRDP.Connector.exe"
+if (-not (Test-Path $connectorExe)) {
+    throw "Publish did not produce BetterRDP.Connector.exe in $connectorStage."
+}
+$connectorOut = Join-Path $out "Connector"
+if (Test-Path $connectorOut) {
+    Remove-Item $connectorOut -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path $connectorOut | Out-Null
+Copy-Item (Join-Path $connectorStage "*") $connectorOut -Recurse -Force
 
 $shell = New-Object -ComObject WScript.Shell
 $shortcutPath = Join-Path $out $shortcutName
@@ -104,10 +131,27 @@ if ((Test-Path $dllOut) -and (Test-Path $iniOut)) {
         $requireSignature = $false
     }
 
+    $engineVersion = $null
+    try {
+        $engineVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($dllOut).FileVersion
+        if ($engineVersion -match '^(\d+\.\d+\.\d+)\.0$') {
+            $engineVersion = $Matches[1]
+        }
+    } catch {
+        $engineVersion = $null
+    }
+    if (-not $engineVersion) {
+        $versionFile = Join-Path $root "VERSION"
+        if (Test-Path -LiteralPath $versionFile) {
+            $engineVersion = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+        }
+    }
+
     $manifest = [ordered]@{
         schemaVersion    = 1
         generatedUtc     = (Get-Date).ToUniversalTime().ToString("o")
         requireSignature = $requireSignature
+        engineVersion    = $engineVersion
         files            = [ordered]@{
             "BetterRDP.SessionEngine.dll" = @{ sha256 = (Get-Sha256Hex $dllOut) }
             "BetterRDP.SessionEngine.ini" = @{ sha256 = (Get-Sha256Hex $iniOut) }

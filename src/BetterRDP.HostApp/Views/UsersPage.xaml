@@ -10,41 +10,47 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid>
-            <StackPanel>
-                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="{loc:T Key=users.page.title}" />
-                <TextBlock Margin="0,4,0,0" Opacity="0.7" Text="{x:Bind ViewModel.GroupName, Mode=OneWay}" />
-            </StackPanel>
-            <StackPanel
-                HorizontalAlignment="Right"
-                VerticalAlignment="Top"
-                Orientation="Horizontal"
-                Spacing="8">
-                <Button
-                    Padding="12,6"
-                    Click="Refresh_Click"
-                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="14" Glyph="&#xE72C;" />
-                        <TextBlock Text="{loc:T Key=common.refresh}" />
-                    </StackPanel>
-                </Button>
-                <Button
-                    Padding="12,6"
-                    Click="AddUser_Click"
-                    IsEnabled="{x:Bind ViewModel.CanMutateUsers, Mode=OneWay}"
-                    Style="{ThemeResource AccentButtonStyle}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="14" Glyph="&#xE710;" />
-                        <TextBlock Text="{loc:T Key=users.page.add}" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
-        </Grid>
+        <StackPanel Spacing="8">
+            <Grid>
+                <StackPanel>
+                    <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="{loc:T Key=users.page.title}" />
+                    <TextBlock Margin="0,4,0,0" Opacity="0.7" Text="{x:Bind ViewModel.GroupName, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <Button
+                        Padding="12,6"
+                        Click="Refresh_Click"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                            <TextBlock Text="{loc:T Key=common.refresh}" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Padding="12,6"
+                        Click="AddUser_Click"
+                        IsEnabled="{x:Bind ViewModel.CanMutateUsers, Mode=OneWay}"
+                        Style="{ThemeResource AccentButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon FontSize="14" Glyph="&#xE710;" />
+                            <TextBlock Text="{loc:T Key=users.page.add}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <TextBox
+                Header="{loc:T Key=users.search.header}"
+                PlaceholderText="{loc:T Key=users.search.placeholder}"
+                Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}" />
+        </StackPanel>
 
         <StackPanel Grid.Row="1" Spacing="8">
             <InfoBar
@@ -78,14 +84,7 @@
                 Severity="Informational" />
         </StackPanel>
 
-        <TextBox
-            Grid.Row="2"
-            Header="{loc:T Key=users.search.header}"
-            PlaceholderText="{loc:T Key=users.search.placeholder}"
-            Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-            IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}" />
-
-        <Grid Grid.Row="3" ColumnSpacing="16">
+        <Grid Grid.Row="2" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="280" />
                 <ColumnDefinition Width="360" />
@@ -251,6 +250,11 @@
                             Click="Remove_Click"
                             Content="{loc:T Key=users.page.remove}"
                             IsEnabled="{x:Bind ViewModel.CanEditSelection, Mode=OneWay}" />
+                        <Button
+                            HorizontalAlignment="Left"
+                            Click="Delete_Click"
+                            Content="{loc:T Key=users.page.delete}"
+                            IsEnabled="{x:Bind ViewModel.CanDeleteSelected, Mode=OneWay}" />
                     </StackPanel>
                 </ScrollViewer>
             </Border>

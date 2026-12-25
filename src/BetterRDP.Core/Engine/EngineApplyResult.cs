@@ -28,4 +28,29 @@ public static class EngineApplyResult
 
         return false;
     }
+
+    /// <summary>
+    /// Returns the <c>reason=</c> value written by the native wrapper, or null when absent/empty.
+    /// </summary>
+    public static string? ReadReason(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim().TrimEnd('\r');
+            if (!line.StartsWith("reason=", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var value = line["reason=".Length..].Trim();
+            return value.Length == 0 ? null : value;
+        }
+
+        return null;
+    }
 }

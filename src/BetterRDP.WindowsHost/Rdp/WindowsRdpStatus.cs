@@ -38,20 +38,48 @@ public sealed class WindowsRdpStatus : IHostRdpStatus
 
     internal static int ReadListenerPort()
     {
-        var port = ReadDword(RdpTcpKey, "PortNumber") ?? 3389;
-        return port is >= 1 and <= 65535 ? port : 3389;
+        return TryReadListenerPort(out var port) ? port : 3389;
     }
 
-    internal static bool IsRemoteDesktopEnabled()
+    /// <summary>
+    /// Reads the configured RDP listener port strictly. A missing key or an
+    /// invalid value is a read failure, not a silent switch to 3389.
+    /// </summary>
+    public static bool TryReadListenerPort(out int port)
+    {
+        port = 3389;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(RdpTcpKey, writable: false);
+            if (key is null) return false;
+            var value = key.GetValue("PortNumber");
+            if (value is null) return true;
+            var raw = value switch
+            {
+                int intValue => intValue,
+                uint uintValue => unchecked((int)uintValue),
+                _ => 0
+            };
+            if (raw is < 1 or > 65535) return false;
+            port = raw;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool IsRemoteDesktopEnabled()
         => ReadDword(TerminalServerKey, "fDenyTSConnections") == 0;
 
-    internal static bool IsNlaRequired()
+    public static bool IsNlaRequired()
     {
         var nlaValue = ReadDword(RdpTcpKey, "UserAuthentication");
         return nlaValue is null || nlaValue != 0;
     }
 
-    internal static bool ProbeLoopback(int port) => ProbeListener(port);
+    public static bool ProbeLoopback(int port) => ProbeListener(port);
 
     internal static bool HasTcpListener(int port)
     {

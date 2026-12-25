@@ -36,6 +36,35 @@ public sealed class FileAppLogTests
     }
 
     [Fact]
+    public void Prefixes_keep_service_and_gui_lines_apart_and_drop_ancient_files()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "BetterRDP-FileAppLogTests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(directory);
+            var stale = Path.Combine(directory, $"service-{DateTime.Now.AddDays(-40):yyyyMMdd}.log");
+            File.WriteAllText(stale, "long gone");
+            File.SetLastWriteTime(stale, DateTime.Now.AddDays(-40));
+
+            new FileAppLog(directory, FileAppLog.HostPrefix).Error("Ui", "ui boom");
+            var service = new FileAppLog(directory, FileAppLog.ServicePrefix);
+            service.Error("Guard", "service boom");
+
+            Assert.False(File.Exists(stale));
+            Assert.Single(Directory.GetFiles(directory, "service-*.log"));
+            var recent = service.ReadRecentErrors();
+            Assert.Contains("[Error] Guard: service boom", Assert.Single(recent), StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void Write_survives_logging_failures_when_directory_is_invalid()
     {
         var blockingFile = Path.GetTempFileName();

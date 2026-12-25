@@ -24,9 +24,13 @@ public sealed class LiveHostTests
         var visible = SessionBoard.Visible(sessions);
         Assert.Contains(visible, session => session.IsCurrent);
         Assert.All(visible, session =>
-            Assert.False(
-                string.IsNullOrWhiteSpace(session.UserName)
-                && session.State is SessionConnectState.Disconnected or SessionConnectState.Down or SessionConnectState.Init));
+            Assert.True(
+                !string.IsNullOrWhiteSpace(session.UserName)
+                || (session.Protocol == SessionProtocol.Rdp
+                    && session.State is SessionConnectState.Connected
+                        or SessionConnectState.ConnectQuery
+                        or SessionConnectState.Init)));
+        Assert.DoesNotContain(visible, session => session.State == SessionConnectState.Disconnected);
     }
 
     [Fact]

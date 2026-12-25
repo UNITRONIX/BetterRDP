@@ -385,4 +385,66 @@ public sealed class SessionHostEngineTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void PathsEqual_matches_same_directory_with_case_and_trailing_separator()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "BetterRDP-paths-" + Guid.NewGuid().ToString("N"));
+        Assert.True(SessionHostEngine.PathsEqual(dir, dir + Path.DirectorySeparatorChar));
+        Assert.True(SessionHostEngine.PathsEqual(dir, dir.ToUpperInvariant()));
+        Assert.False(SessionHostEngine.PathsEqual(dir, dir + Path.DirectorySeparatorChar + "Other"));
+    }
+
+    [Fact]
+    public void ReadApplyReport_prefers_primary_then_fallback_and_newer_file()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "BetterRDP-apply-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var primary = Path.Combine(dir, "primary.apply");
+            var fallback = Path.Combine(dir, "fallback.apply");
+            Assert.Equal((false, (string?)null), SessionHostEngine.ReadApplyReport(primary, fallback));
+
+            File.WriteAllText(fallback, "result=applied\r\nversion=10.0.26100.8115\r\nsource=Patch.DefPolicy.26100.8115\r\n");
+            File.SetLastWriteTimeUtc(fallback, new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Utc));
+            var report = SessionHostEngine.ReadApplyReport(primary, fallback);
+            Assert.True(report.Applied);
+            Assert.Null(report.Reason);
+
+            File.WriteAllText(primary, "result=forward-only\r\nversion=10.0.26100.8115\r\nreason=no-verified-patch\r\n");
+            File.SetLastWriteTimeUtc(primary, new DateTime(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc));
+            report = SessionHostEngine.ReadApplyReport(primary, fallback);
+            Assert.True(report.Applied);
+
+            File.WriteAllText(primary, "result=forward-only\r\nversion=10.0.26100.8115\r\nreason=no-verified-patch\r\n");
+            File.SetLastWriteTimeUtc(primary, new DateTime(2026, 1, 1, 11, 0, 0, DateTimeKind.Utc));
+            report = SessionHostEngine.ReadApplyReport(primary, fallback);
+            Assert.False(report.Applied);
+            Assert.Equal("no-verified-patch", report.Reason);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Evaluate_includes_apply_failure_reason_in_health_detail()
+    {
+        var status = SessionHostEngine.Evaluate(
+            @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.dll",
+            linkedEngineDllExists: true,
+            engineFilesOnDisk: true,
+            termsrvVersion: "10.0.26100.8115",
+            iniPath: @"C:\Program Files\BetterRDP\Engine\BetterRDP.SessionEngine.ini",
+            iniText: "[Patch.DefPolicy.26100]\r\nMinFileVersion=10.0.26100.0\r\nMaxFileVersion=10.0.26100.65535\r\nDefPolicyPatch.x64=1\r\n",
+            termServiceRunning: true,
+            patchesApplied: false,
+            applyFailureReason: "no-verified-patch");
+
+        Assert.Equal(EngineCapability.Unsupported, status.Capability);
+        Assert.Contains("no-verified-patch", status.HealthDetail);
+        Assert.False(status.SessionLimitLifted);
+    }
 }

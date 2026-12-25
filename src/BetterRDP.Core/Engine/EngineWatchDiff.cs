@@ -24,4 +24,13 @@ public static class EngineWatchDiff
         return current.Health == EngineHealth.Degraded
             && previous.Health == EngineHealth.Healthy;
     }
+
+    public static bool BecameUpdateAvailable(EngineStatus? previous, EngineStatus current)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+
+        return previous is not null
+            && current.UpdateState == EngineUpdateState.UpdateAvailable
+            && previous.UpdateState != EngineUpdateState.UpdateAvailable;
+    }
 }

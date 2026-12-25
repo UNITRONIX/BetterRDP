@@ -27,7 +27,7 @@ public sealed class MultiSessionScenarioTests
     }
 
     [Fact]
-    public void Board_keeps_disconnected_rdp_with_user_for_logoff()
+    public void Board_hides_disconnected_sessions()
     {
         var visible = SessionBoard.Visible(
         [
@@ -36,7 +36,7 @@ public sealed class MultiSessionScenarioTests
             Session(8, SessionConnectState.Disconnected, SessionProtocol.Rdp)
         ]);
 
-        Assert.Equal(new[] { 1, 7 }, visible.Select(s => s.SessionId).ToArray());
+        Assert.Equal(new[] { 1 }, visible.Select(s => s.SessionId).ToArray());
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class MultiSessionScenarioTests
         Assert.Equal(3, disconnected.Session.SessionId);
 
         var stillVisible = SessionBoard.Visible(current);
-        Assert.Equal(new[] { 3, 4 }, stillVisible.Select(s => s.SessionId).ToArray());
+        Assert.Equal(new[] { 4 }, stillVisible.Select(s => s.SessionId).ToArray());
     }
 
     [Fact]

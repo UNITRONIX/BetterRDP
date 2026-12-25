@@ -70,7 +70,7 @@ if (-not $SkipNative) {
 
 if (-not $SkipPublish) {
     Write-Host "Publishing host to $hostOut ..."
-    & powershell -NoProfile -File (Join-Path $root "scripts\publish-host.ps1")
+    & powershell -NoProfile -File (Join-Path $root "scripts\publish-host.ps1") -Version $Version
 }
 
 $exe = Join-Path $hostOut "BetterRDP.exe"

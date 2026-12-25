@@ -30,6 +30,10 @@ public sealed class EngineIntegrityManifest
     [JsonPropertyName("requireSignature")]
     public bool RequireSignature { get; init; }
 
+    /// <summary>Product/file version of BetterRDP.SessionEngine.dll (SemVer), stamped at publish.</summary>
+    [JsonPropertyName("engineVersion")]
+    public string? EngineVersion { get; init; }
+
     [JsonPropertyName("files")]
     public Dictionary<string, EngineIntegrityFileEntry> Files { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -59,6 +63,7 @@ public sealed class EngineIntegrityManifest
                 SchemaVersion = manifest.SchemaVersion,
                 GeneratedUtc = manifest.GeneratedUtc,
                 RequireSignature = manifest.RequireSignature,
+                EngineVersion = string.IsNullOrWhiteSpace(manifest.EngineVersion) ? null : manifest.EngineVersion.Trim(),
                 Files = new Dictionary<string, EngineIntegrityFileEntry>(manifest.Files, StringComparer.OrdinalIgnoreCase)
             };
         }
@@ -93,7 +98,8 @@ public sealed class EngineIntegrityManifest
     public static EngineIntegrityManifest Create(
         IReadOnlyDictionary<string, string> fileSha256ByRelativeName,
         bool requireSignature,
-        DateTimeOffset? generatedUtc = null)
+        DateTimeOffset? generatedUtc = null,
+        string? engineVersion = null)
     {
         var files = new Dictionary<string, EngineIntegrityFileEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, sha) in fileSha256ByRelativeName)
@@ -106,6 +112,7 @@ public sealed class EngineIntegrityManifest
             SchemaVersion = CurrentSchemaVersion,
             GeneratedUtc = generatedUtc ?? DateTimeOffset.UtcNow,
             RequireSignature = requireSignature,
+            EngineVersion = string.IsNullOrWhiteSpace(engineVersion) ? null : engineVersion.Trim(),
             Files = files
         };
     }

@@ -48,21 +48,66 @@ static std::wstring ModuleDirectory(HMODULE module)
     return slash == std::wstring::npos ? L"" : full.substr(0, slash + 1);
 }
 
-static void WriteLog(const std::wstring& line)
+static std::wstring FallbackDirectory()
 {
-    std::wstring path = g_selfDir + L"BetterRDP.SessionEngine.log";
+    wchar_t programData[MAX_PATH];
+    DWORD len = GetEnvironmentVariableW(L"ProgramData", programData, MAX_PATH);
+    std::wstring root;
+    if (len > 0 && len < MAX_PATH)
+    {
+        root.assign(programData, len);
+    }
+    else
+    {
+        root = L"C:\\ProgramData";
+    }
+    while (!root.empty() && (root.back() == L'\\' || root.back() == L'/')) root.pop_back();
+    return root + L"\\BetterRDP\\SessionEngine\\";
+}
+
+static bool AppendFileLine(const std::wstring& path, const std::wstring& line, DWORD* errorOut)
+{
     HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
                               OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return;
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        if (errorOut) *errorOut = GetLastError();
+        return false;
+    }
+    DWORD written = 0;
+    BOOL ok = WriteFile(file, line.data(), (DWORD)(line.size() * sizeof(wchar_t)), &written, nullptr);
+    DWORD err = ok ? 0 : GetLastError();
+    CloseHandle(file);
+    if (!ok && errorOut) *errorOut = err;
+    return ok != FALSE;
+}
+
+static void WriteLog(const std::wstring& line)
+{
     SYSTEMTIME st{};
     GetLocalTime(&st);
     wchar_t prefix[64];
     swprintf_s(prefix, L"%04u-%02u-%02u %02u:%02u:%02u ",
                st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     std::wstring out = prefix + line + L"\r\n";
-    DWORD written = 0;
-    WriteFile(file, out.data(), (DWORD)(out.size() * sizeof(wchar_t)), &written, nullptr);
-    CloseHandle(file);
+
+    DWORD error = 0;
+    if (AppendFileLine(g_selfDir + L"BetterRDP.SessionEngine.log", out, &error))
+    {
+        return;
+    }
+
+    std::wstring fallback = FallbackDirectory();
+    CreateDirectoryW(fallback.c_str(), nullptr);
+    static bool fallbackNoted = false;
+    if (!fallbackNoted)
+    {
+        fallbackNoted = true;
+        std::wstring note = std::wstring(prefix) + L"Log fallback active: cannot write beside DLL in "
+            + g_selfDir + L" (error " + std::to_wstring(error) + L")\r\n";
+        AppendFileLine(fallback + L"BetterRDP.SessionEngine.log", note, nullptr);
+    }
+    AppendFileLine(fallback + L"BetterRDP.SessionEngine.log", out, nullptr);
 }
 
 static std::string GetTermsrvFileVersion()
@@ -233,8 +278,9 @@ static bool ExtractSha256ForFile(const std::string& json, const char* fileName, 
     return shaOut.size() == 64;
 }
 
-static bool VerifyPayloadIntegrity()
+static bool VerifyPayloadIntegrity(std::string& reasonOut)
 {
+    reasonOut.clear();
     const std::wstring manifestPath = g_selfDir + L"engine.integrity.json";
     const std::wstring dllPath = g_selfDir + L"BetterRDP.SessionEngine.dll";
     const std::wstring iniPath = g_selfDir + L"BetterRDP.SessionEngine.ini";
@@ -243,6 +289,7 @@ static bool VerifyPayloadIntegrity()
     if (!ReadIniFile(manifestPath, manifest))
     {
         WriteLog(L"engine.integrity.json missing beside DLL — refusing patches");
+        reasonOut = "integrity-manifest-missing";
         return false;
     }
 
@@ -252,6 +299,7 @@ static bool VerifyPayloadIntegrity()
         || !ExtractSha256ForFile(manifest, "BetterRDP.SessionEngine.ini", expectedIni))
     {
         WriteLog(L"engine.integrity.json missing required SHA-256 entries — refusing patches");
+        reasonOut = "integrity-manifest-invalid";
         return false;
     }
 
@@ -260,6 +308,7 @@ static bool VerifyPayloadIntegrity()
     if (!ReadFileBytes(dllPath, dllBytes) || !ReadFileBytes(iniPath, iniBytes))
     {
         WriteLog(L"Unable to read engine DLL/INI for integrity check — refusing patches");
+        reasonOut = "integrity-read-failed";
         return false;
     }
 
@@ -269,6 +318,7 @@ static bool VerifyPayloadIntegrity()
         || !Sha256Hex(iniBytes.data(), iniBytes.size(), actualIni))
     {
         WriteLog(L"SHA-256 computation failed — refusing patches");
+        reasonOut = "integrity-hash-failed";
         return false;
     }
 
@@ -276,6 +326,7 @@ static bool VerifyPayloadIntegrity()
         || _stricmp(actualIni.c_str(), expectedIni.c_str()) != 0)
     {
         WriteLog(L"SHA-256 mismatch for DLL/INI vs engine.integrity.json — refusing patches");
+        reasonOut = "integrity-mismatch";
         return false;
     }
 
@@ -723,18 +774,43 @@ static int FindUniqueExecutableMatch(HMODULE module, const std::vector<PatternBy
     return hits;
 }
 
-static void WriteApplyResult(const std::string& version, bool applied, const std::string& source)
+static std::string SanitizeReason(const std::string& reason)
 {
-    std::wstring path = g_selfDir + L"BetterRDP.SessionEngine.apply";
+    std::string out;
+    for (char c : reason)
+    {
+        if (c == '\r' || c == '\n') continue;
+        out.push_back(c);
+    }
+    return out;
+}
+
+static bool WriteApplyFile(const std::wstring& path, const std::string& body)
+{
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return;
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    BOOL ok = WriteFile(file, body.data(), static_cast<DWORD>(body.size()), &written, nullptr);
+    CloseHandle(file);
+    return ok != FALSE;
+}
+
+static void WriteApplyResult(const std::string& version, bool applied, const std::string& source,
+                             const std::string& reason)
+{
     std::string body = std::string("result=") + (applied ? "applied" : "forward-only")
         + "\r\nversion=" + version
-        + "\r\nsource=" + source + "\r\n";
-    DWORD written = 0;
-    WriteFile(file, body.data(), static_cast<DWORD>(body.size()), &written, nullptr);
-    CloseHandle(file);
+        + "\r\nsource=" + source
+        + "\r\nreason=" + SanitizeReason(reason) + "\r\n";
+    if (WriteApplyFile(g_selfDir + L"BetterRDP.SessionEngine.apply", body))
+    {
+        return;
+    }
+
+    std::wstring fallback = FallbackDirectory();
+    CreateDirectoryW(fallback.c_str(), nullptr);
+    WriteApplyFile(fallback + L"BetterRDP.SessionEngine.apply", body);
 }
 
 static bool ResolveKey(HMODULE termsrv, const std::string& ini, const std::string& section,
@@ -761,6 +837,10 @@ static bool ResolveKey(HMODULE termsrv, const std::string& ini, const std::strin
                            + std::to_string(hits) + " — skipped"));
             return true;
         }
+        char rvaText[32];
+        sprintf_s(rvaText, "0x%lX", rva);
+        WriteLog(Widen(std::string("Pattern for ") + enableKey + " in [" + section + "] hits=1 at rva="
+                       + rvaText));
         std::string codeStr = IniGet(ini, section, codeKey);
         auto bytes = ParseHexBytes(codeStr);
         if (bytes.empty() || bytes.size() > pattern.size())
@@ -802,9 +882,10 @@ static bool ResolveKey(HMODULE termsrv, const std::string& ini, const std::strin
 }
 
 static bool ApplyIniPatches(HMODULE termsrv, const std::string& ini, const std::string& version,
-                            std::string& sourceOut)
+                            std::string& sourceOut, std::string& reasonOut)
 {
     sourceOut.clear();
+    reasonOut.clear();
     struct PatchSpec
     {
         const char* enableKey;
@@ -860,6 +941,7 @@ static bool ApplyIniPatches(HMODULE termsrv, const std::string& ini, const std::
                 if (!ResolveKey(termsrv, ini, family, spec.enableKey, spec.offsetKey, spec.codeKey,
                                 spec.oldKey, spec.patternKey, familyPatch, familyInclude))
                 {
+                    reasonOut = "invalid-patch-spec";
                     return false;
                 }
                 if (familyInclude)
@@ -886,6 +968,7 @@ static bool ApplyIniPatches(HMODULE termsrv, const std::string& ini, const std::
     if (planned.empty())
     {
         WriteLog(Widen("No verified patch for " + version));
+        reasonOut = "no-verified-patch";
         return true;
     }
 
@@ -909,6 +992,7 @@ static bool ApplyIniPatches(HMODULE termsrv, const std::string& ini, const std::
             {
                 WriteMemory(base + it->offset, it->original.data(), it->original.size());
             }
+            reasonOut = "old-bytes-changed";
             return false;
         }
 
@@ -923,6 +1007,7 @@ static bool ApplyIniPatches(HMODULE termsrv, const std::string& ini, const std::
             {
                 WriteMemory(base + it->offset, it->original.data(), it->original.size());
             }
+            reasonOut = "patch-write-failed";
             return false;
         }
         applied.push_back(std::move(snapshot));
@@ -957,7 +1042,7 @@ static bool InitializeEngine(HMODULE self)
     if (!g_termsrv)
     {
         WriteLog(L"LoadLibrary termsrv.dll failed");
-        WriteApplyResult({}, false, {});
+        WriteApplyResult({}, false, {}, "termsrv-load-failed");
         return false;
     }
 
@@ -966,7 +1051,7 @@ static bool InitializeEngine(HMODULE self)
     if (!g_realServiceMain)
     {
         WriteLog(L"GetProcAddress ServiceMain failed");
-        WriteApplyResult({}, false, {});
+        WriteApplyResult({}, false, {}, "servicemain-missing");
         return false;
     }
     if (!g_pushGlobals)
@@ -981,7 +1066,7 @@ static bool InitializeEngine(HMODULE self)
     {
         // Still host TermService, but refuse accidental patching of a modified/untrusted binary.
         WriteLog(L"Refusing in-memory patches: termsrv.dll is not a trusted system binary");
-        WriteApplyResult(version, false, {});
+        WriteApplyResult(version, false, {}, "termsrv-untrusted");
         return true;
     }
 
@@ -990,34 +1075,36 @@ static bool InitializeEngine(HMODULE self)
     if (!ReadIniFile(iniPath, ini))
     {
         WriteLog(L"INI not found beside DLL — forwarding ServiceMain without patches");
-        WriteApplyResult(version, false, {});
+        WriteApplyResult(version, false, {}, "ini-missing");
         return true;
     }
 
-    if (!VerifyPayloadIntegrity())
+    std::string integrityReason;
+    if (!VerifyPayloadIntegrity(integrityReason))
     {
         // Fail closed: keep TermService hosting stock termsrv without patches.
-        WriteApplyResult(version, false, {});
+        WriteApplyResult(version, false, {}, integrityReason);
         return true;
     }
 
     std::string source;
-    if (!ApplyIniPatches(g_termsrv, ini, version, source))
+    std::string patchReason;
+    if (!ApplyIniPatches(g_termsrv, ini, version, source, patchReason))
     {
         // Fail closed on patch init: ServiceMain still forwards to stock termsrv (safe single-session).
         WriteLog(L"INI patch initialization aborted — forwarding ServiceMain without patches");
-        WriteApplyResult(version, false, {});
+        WriteApplyResult(version, false, {}, patchReason.empty() ? "ini-aborted" : patchReason);
         return true;
     }
 
     if (source.empty())
     {
-        WriteApplyResult(version, false, {});
+        WriteApplyResult(version, false, {}, patchReason.empty() ? "no-verified-patch" : patchReason);
         return true;
     }
 
     WriteLog(Widen("Patches applied (RAM only) source=" + source));
-    WriteApplyResult(version, true, source);
+    WriteApplyResult(version, true, source, {});
     return true;
 }
 

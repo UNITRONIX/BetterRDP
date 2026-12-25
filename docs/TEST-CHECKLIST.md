@@ -40,7 +40,7 @@ The publish folder is `artifacts\host` (`BetterRDP.exe`, `BetterRDP.Service.exe`
 
 1. Run `BetterRDP-Setup-*.exe` and accept the UAC prompt.
 2. Confirm install under `%ProgramFiles%\BetterRDP` and a Start Menu shortcut.
-3. With **Uruchom usługę BetterRDP przy starcie systemu** checked, confirm the `BetterRDP` service is Automatic and running, `HKCU\...\Run\BetterRDP` is absent, and **Ustawienia** shows autostart on. Closing the window leaves the tray icon. **Zamknij** asks for an administrator password before the GUI and the service stop.
+3. Confirm Setup always installs both services: `BetterRDP` (Automatic) and `BetterRDP.Connector` (Delayed Automatic, depends on `TermService`), `HKCU\...\Run\BetterRDP` is absent, and **Usługi** shows both statuses and start modes. Closing the HostApp window or choosing exit from the tray closes only the UI; both services keep running. Upgrading over a previous install preserves the configured start modes and does not recreate existing services.
 4. With the desktop task checked, confirm a Desktop shortcut.
 5. After enabling the engine on **Silnik**, uninstall from Apps & features: confirm UAC, `ServiceDll` returns to stock `termsrv.dll`, TermService is running, and `%ProgramFiles%\BetterRDP` is gone.
 
@@ -61,14 +61,16 @@ The interactive checklist below stays manual. Actions cannot click through the e
 
 1. On **Połączenie**, if Pulpit zdalny shows **Wyłączony**, use **Włącz** (accent). Confirm firewall is unchanged until **Otwórz port w zaporze**. Confirm disable asks for confirmation. If TermService is stopped, **Uruchom TermService** starts it (Settings still has restart). Toggle NLA and confirm the tile matches. Run **Uruchom diagnostykę** (read-only summary; uses `GetActiveTcpListeners` for listen check). While an action runs, confirm `ProgressRing` + progress text appear and buttons stay disabled; after success **or** error the tiles refresh. Firewall button should be disabled when the Zapora tile already shows **Zezwala**.
 2. Start BetterRDP. Confirm **Sesje** lists the console session and marks it as "Ta sesja".
-2a. Close the window to tray (one tray icon). Launch `BetterRDP.exe` again — no second tray icon; the existing window restores.
-2b. With **Powiadomienia zasobnika** on (Ustawienia), hide the window to tray. A new RDP logon should show a balloon **Nowa sesja RDP**; disconnect should show **Sesja rozłączona**. An engine health drop (e.g. stop TermService while Ready) should show **Błąd silnika**.
+2a. Close the window to tray (one tray icon). Launch `BetterRDP.exe` again — no second tray icon; the existing window restores. Exit from the tray and confirm `BetterRDP` and `BetterRDP.Connector` remain running.
+2b. With **Powiadomienia zasobnika** on (Ustawienia), hide the window to tray. A new RDP logon should show a balloon **Nowa sesja RDP**; disconnect should show **Sesja rozłączona**. An engine health drop (e.g. stop TermService while Ready) should show **Błąd silnika**. When a newer bundled engine payload becomes available, a tray balloon should announce it; no update button appears while the bundled version matches the installed engine.
 3. From another Windows PC, or from a second local account with `mstsc /v:<host>`, sign in with an account that is an administrator or a member of Remote Desktop Users.
 4. On Windows Pro without the engine ServiceDll, the new logon may disconnect the console. The **Silnik** page should show **Nie zainstalowany**, health **Niesprawny**, and **Zainstaluj** enabled (requires `artifacts\host\Engine\BetterRDP.SessionEngine.dll` from `build.ps1` + publish).
 5. Confirm the new session appears as **Pulpit zdalny** with the client address, without installing anything on the client.
 6. Send a message and confirm it shows inside the remote session.
-7. Disconnect. The card should move to **Rozłączona** (the session stays signed in).
-8. Log off that session and confirm the card disappears.
+7. Disconnect. The card should disappear from **Sesje** (the Windows session may stay signed in during the cleanup grace period; disconnected slots are hidden).
+8. Log off that session from Task Manager / `logoff` if needed and confirm it does not reappear.
+8a. With idle disconnect enabled (Ustawienia, default 30 min), leave an RDP session idle past the timeout — the **BetterRDP** service should disconnect it even when the HostApp window is closed; console sessions stay.
+8b. BetterDesk connector session: close the viewer or revoke the device, wait 30 minutes without reconnecting — `BetterRDP.Connector` should log off the generated `BRDP...` RDP session. Reconnect within the grace period and confirm the session is not logged off; console and ordinary `mstsc` sessions must remain untouched.
 9. On **Połączenie**, export a `.rdp` file and copy the `mstsc` command. Open the file on the client and confirm it asks for a password and does not contain one.
 10. **Operator / Podgląd**: app starts in viewer — session action menu hidden; Silnik/Połączenie/Użytkownicy/Ustawienia mutations blocked. Unlock via nav footer CredUI → Operator; after unlock, session menu and mutations work; **Zablokuj** or ~10 min idle returns to Podgląd.
 11. On **Użytkownicy** (Operator):
@@ -81,10 +83,10 @@ The interactive checklist below stays manual. Actions cannot click through the e
     7. **Zapisz zmiany**: toggle enable / password-never-expires / role on a local account and save; refresh confirms.
     8. **Zmień hasło…** on a local account; sign in from `mstsc` with the new password, then confirm the old one fails.
     9. **Usuń z grupy RDP…** on a local account: confirm the dialog, the row disappears, and the Windows account still exists (`lusrmgr.msc` / `net user`).
-    10. Confirm the local log at `%LocalAppData%\BetterRDP\logs` contains no password text after create/password steps.
+    10. Confirm the host log at `%ProgramData%\BetterRDP\logs\host-*.log` (falling back to `%LocalAppData%\BetterRDP\logs` when the shared folder is not writable) contains no password text after create/password steps.
     11. Domain account in the group (if any) shows **Konto domenowe**, **hasło: Niedostępny**, no password/role save; InfoBar about AD. Adding `DOMENA\user` with Administrator composer role still grants RDP only (no local admin error).
     12. If create succeeds but group add fails: both InfoBars show the outcomes; **Ponów dodanie do grupy** retries without recreating the account.
-12. On **Ustawienia** (Operator), change the refresh interval and confirm the session list follows it. Do not restart TermService unless you intend to drop live connections. Confirm **Logi lokalne** shows `%LocalAppData%\BetterRDP\logs`, **Otwórz folder logów** works, and a failed action (e.g. bad port apply without rights) appears in the recent-error list and in `host-yyyyMMdd.log`.
+12. On **Ustawienia** (Operator), change the refresh interval and confirm the session list follows it. Do not restart TermService unless you intend to drop live connections. Confirm **Logi lokalne** shows the folder in use (`%ProgramData%\BetterRDP\logs` when elevated), **Otwórz folder logów** works, and a failed action (e.g. bad port apply without rights) appears in the recent-error list and in `host-yyyyMMdd.log`. The service writes `service-yyyyMMdd.log` in the same folder and mirrors warnings and errors to the Application event log (source `BetterRDP`); ordinary users must not be able to read either log.
 13. On **Silnik** (Operator), after a published build with the native DLL: **Zainstaluj** → **Gotowy** or **Build nieobsługiwany**; health lists TermService / ServiceDll / INI / Build; **Integralność** shows SHA-256 (Authenticode if signed); limit shows wyłączony; **Kolizje: Brak**.
 14. **Wyłącz** → status **Wyłączony (bezpieczny WU)**, **Stan Windows: Przywrócony**, limit 1 sesja, pliki zostają; `ServiceDll` = termsrv; TermService działa. **Włącz** restores wrapper without `IOException` sharing violation on `BetterRDP.SessionEngine.dll`.
 15. **Odinstaluj** usuwa pliki (w tym `windows-state.json`) i wraca do **Nie zainstalowany** przy stock `termsrv`.

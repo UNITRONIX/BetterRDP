@@ -577,6 +577,57 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
             }
         }, cancellationToken);
 
+    public Task DeleteLocalUserAsync(string userName, CancellationToken cancellationToken)
+        => Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (domain, leaf) = Split(userName);
+            if (domain.Length > 0 && !IsMachineName(domain))
+            {
+                throw new HostOperationException(L.Get("users.delete.localonly"));
+            }
+
+            if (string.IsNullOrWhiteSpace(leaf))
+            {
+                throw new HostOperationException(L.Get("users.account.required"));
+            }
+
+            EnsureCanManage();
+
+            if (ReadLocalFlags(leaf) is null)
+            {
+                throw new HostOperationException(L.Format("users.account.localmissing", ("leaf", leaf)));
+            }
+
+            if (string.Equals(Environment.UserName, leaf, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new HostOperationException(L.Get("users.delete.self"));
+            }
+
+            if (IsGroupMember(AdministratorsSid, leaf))
+            {
+                var admins = ReadLocalAdministratorLeaves();
+                if (admins.Count <= 1 && admins.Contains(leaf))
+                {
+                    throw new HostOperationException(L.Get("users.delete.lastadmin"));
+                }
+            }
+
+            var status = NetApi.NetUserDel(null, leaf);
+            switch (status)
+            {
+                case 0:
+                    return;
+                case UserNameNotFound:
+                    throw new HostOperationException(L.Format("users.account.localmissing", ("leaf", leaf)));
+                case AccessDenied:
+                    throw new HostOperationException(L.Get("users.delete.denied"));
+                default:
+                    throw new HostOperationException(
+                        L.Format("users.delete.failed", ("leaf", leaf), ("status", status)));
+            }
+        }, cancellationToken);
+
     private static int? ReadLocalFlags(string account)
     {
         var status = NetApi.NetUserGetInfo(null, account, 1, out var buffer);
@@ -836,6 +887,11 @@ public sealed class RemoteDesktopUsersDirectory : IRdpUserDirectory
             int level,
             ref UserInfo1 buffer,
             out int parameterError);
+
+        [DllImport("Netapi32.dll", CharSet = CharSet.Unicode)]
+        internal static extern int NetUserDel(
+            string? serverName,
+            string userName);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         internal struct UserInfo1008

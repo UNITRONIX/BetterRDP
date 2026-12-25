@@ -14,8 +14,13 @@ internal static class WtsNative
         DomainName = 7,
         ClientName = 10,
         ClientAddress = 14,
-        ClientProtocolType = 16
+        ClientProtocolType = 16,
+        SessionInfo = 24
     }
+
+    internal const int ClientNameLength = 20;
+    internal const int DomainLength = 17;
+    internal const int UserNameLength = 20;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     internal struct SessionInfo
@@ -23,6 +28,29 @@ internal static class WtsNative
         public int SessionId;
         public IntPtr WinStationName;
         public int State;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct WtsInfo
+    {
+        public int State;
+        public int SessionId;
+        public int IncomingBytes;
+        public int OutgoingBytes;
+        public int IncomingFrames;
+        public int OutgoingFrames;
+        // WTSINFOW uses CLIENTNAME_LENGTH+1 / DOMAIN_LENGTH+1 / USERNAME_LENGTH+1.
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = ClientNameLength + 1)]
+        public string ClientName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = DomainLength + 1)]
+        public string Domain;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = UserNameLength + 1)]
+        public string UserName;
+        public long ConnectTime;
+        public long DisconnectTime;
+        public long LastInputTime;
+        public long LogonTime;
+        public long CurrentTime;
     }
 
     [StructLayout(LayoutKind.Sequential)]

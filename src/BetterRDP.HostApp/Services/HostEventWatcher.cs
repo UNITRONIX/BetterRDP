@@ -10,6 +10,7 @@ namespace BetterRDP.HostApp.Services;
 /// <summary>
 /// Background poll of sessions and engine status for tray balloons.
 /// Runs independently of which page is open (including when the window is hidden).
+/// Session policy and disconnected-session cleanup are enforced by the services.
 /// </summary>
 public sealed class HostEventWatcher
 {
@@ -17,6 +18,7 @@ public sealed class HostEventWatcher
     private readonly ISessionHostEngine _engine;
     private readonly IAppSettingsStore _settings;
     private readonly ITrayNotifier _tray;
+    private readonly IAppLog _log;
     private readonly DispatcherQueue _dispatcher;
 
     private DispatcherQueueTimer? _timer;
@@ -32,12 +34,14 @@ public sealed class HostEventWatcher
         ISessionHostEngine engine,
         IAppSettingsStore settings,
         ITrayNotifier tray,
+        IAppLog log,
         DispatcherQueue dispatcher)
     {
         _sessions = sessions;
         _engine = engine;
         _settings = settings;
         _tray = tray;
+        _log = log;
         _dispatcher = dispatcher;
     }
 
@@ -77,7 +81,8 @@ public sealed class HostEventWatcher
             _timer.Interval = TimeSpan.FromSeconds(desired);
         }
 
-        var notify = _settings.Load().TrayNotificationsEnabled;
+        var settings = _settings.Load();
+        var notify = settings.TrayNotificationsEnabled;
 
         try
         {
@@ -108,7 +113,8 @@ public sealed class HostEventWatcher
 
     private async Task WatchSessionsAsync(bool notify)
     {
-        var visible = SessionBoard.Visible(await _sessions.GetSessionsAsync(CancellationToken.None));
+        var all = await _sessions.GetSessionsAsync(CancellationToken.None);
+        var visible = SessionBoard.Visible(all);
         var index = SessionWatchDiff.Index(visible);
 
         if (_sessionsPrimed && notify && _previousSessions is not null)
@@ -145,6 +151,15 @@ public sealed class HostEventWatcher
                 ? NotificationIcon.Error
                 : NotificationIcon.Warning;
             _tray.Show(L.Get("tray.engine.error"), detail, icon);
+        }
+
+        if (_enginePrimed && notify && EngineWatchDiff.BecameUpdateAvailable(_previousEngine, status))
+        {
+            var detail = L.Format(
+                "engine.attention.update",
+                ("installed", string.IsNullOrWhiteSpace(status.EngineVersion) ? "—" : status.EngineVersion),
+                ("payload", string.IsNullOrWhiteSpace(status.PayloadVersion) ? "—" : status.PayloadVersion));
+            _tray.Show(L.Get("tray.engine.update"), detail, NotificationIcon.Info);
         }
 
         _previousEngine = status;

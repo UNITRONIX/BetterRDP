@@ -3,8 +3,8 @@ using System.Diagnostics;
 using BetterRDP.Core.Localization;
 using BetterRDP.Core.Models;
 using BetterRDP.Core.Services;
+using BetterRDP.Core.Sessions;
 using BetterRDP.HostApp.Services;
-using BetterRDP.WindowsHost.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BetterRDP.HostApp.ViewModels;
@@ -12,7 +12,7 @@ namespace BetterRDP.HostApp.ViewModels;
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly IAppSettingsStore _store;
-    private readonly IStartupRegistration _startup;
+    private readonly IHostPolicyStore _policyStore;
     private readonly IRdpListenerConfig _listener;
     private readonly IThemeApplier _theme;
     private readonly IAppLog _log;
@@ -20,23 +20,29 @@ public partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         IAppSettingsStore store,
-        IStartupRegistration startup,
+        IHostPolicyStore policyStore,
         IRdpListenerConfig listener,
         IThemeApplier theme,
         IAppLog log,
         IOperatorSession operatorSession)
     {
         _store = store;
-        _startup = startup;
+        _policyStore = policyStore;
         _listener = listener;
         _theme = theme;
         _log = log;
         _operator = operatorSession;
-        _operator.ModeChanged += (_, _) => OnPropertyChanged(nameof(CanMutateSettings));
+        _operator.ModeChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(CanMutateSettings));
+            OnPropertyChanged(nameof(CanMutateIdleMinutes));
+        };
         LogDirectory = log.DirectoryPath;
     }
 
     public bool CanMutateSettings => _operator.IsOperator;
+
+    public bool CanMutateIdleMinutes => CanMutateSettings && IdleDisconnectEnabled;
 
     public bool NeedsOperator => !_operator.IsOperator;
 
@@ -48,13 +54,16 @@ public partial class SettingsViewModel : ObservableObject
     private int refreshIntervalSeconds = AppSettings.DefaultRefreshIntervalSeconds;
 
     [ObservableProperty]
-    private bool launchAtStartup;
-
-    [ObservableProperty]
     private AppTheme theme;
 
     [ObservableProperty]
     private bool trayNotificationsEnabled = true;
+
+    [ObservableProperty]
+    private bool idleDisconnectEnabled = true;
+
+    [ObservableProperty]
+    private int idleDisconnectMinutes = AppSettings.DefaultIdleDisconnectMinutes;
 
     [ObservableProperty]
     private string language = "en";
@@ -85,24 +94,20 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnNoticeChanged(string? value) => OnPropertyChanged(nameof(HasNotice));
 
+    partial void OnIdleDisconnectEnabledChanged(bool value) => OnPropertyChanged(nameof(CanMutateIdleMinutes));
+
     public async Task LoadAsync()
     {
         var settings = _store.Load();
         RefreshIntervalSeconds = settings.RefreshIntervalSeconds;
         Theme = settings.Theme;
         TrayNotificationsEnabled = settings.TrayNotificationsEnabled;
+        var policy = _policyStore.Load();
+        IdleDisconnectEnabled = policy.IdleDisconnectEnabled;
+        IdleDisconnectMinutes = SessionIdlePolicy.ClampMinutes(policy.IdleDisconnectMinutes);
         Language = string.IsNullOrWhiteSpace(settings.Language) ? "en" : settings.Language;
         LogDirectory = _log.DirectoryPath;
         RefreshRecentErrors();
-        try
-        {
-            LaunchAtStartup = _startup.IsEnabled();
-        }
-        catch (Exception exception)
-        {
-            ReportError(exception);
-            LaunchAtStartup = settings.LaunchAtStartup;
-        }
 
         try
         {
@@ -141,28 +146,6 @@ public partial class SettingsViewModel : ObservableObject
         _operator.NoteActivity();
     }
 
-    public void UpdateStartup(bool enabled)
-    {
-        if (!EnsureCanMutate())
-        {
-            return;
-        }
-
-        try
-        {
-            _startup.SetEnabled(enabled, BetterRdpBackgroundService.ResolveExecutablePath());
-            Save(settings => settings.LaunchAtStartup = enabled);
-            LaunchAtStartup = enabled;
-            ErrorMessage = null;
-            Notice = enabled ? L.Get("settings.notice.startup") : L.Get("settings.notice.startupoff");
-            _operator.NoteActivity();
-        }
-        catch (Exception exception)
-        {
-            ReportError(exception);
-        }
-    }
-
     public void UpdateTheme(AppTheme theme)
     {
         if (!EnsureCanMutate())
@@ -190,6 +173,55 @@ public partial class SettingsViewModel : ObservableObject
             ? L.Get("settings.notice.trayon")
             : L.Get("settings.notice.trayoff");
         _operator.NoteActivity();
+    }
+
+    public void UpdateIdleDisconnectEnabled(bool enabled)
+    {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
+        try
+        {
+            var policy = _policyStore.Load();
+            policy.IdleDisconnectEnabled = enabled;
+            _policyStore.Save(policy, Environment.UserName);
+            Save(settings => settings.IdleDisconnectEnabled = enabled);
+            IdleDisconnectEnabled = enabled;
+            ErrorMessage = null;
+            Notice = L.Get("settings.notice.idle");
+            _operator.NoteActivity();
+        }
+        catch (Exception exception)
+        {
+            ReportError(exception);
+        }
+    }
+
+    public void UpdateIdleDisconnectMinutes(int minutes)
+    {
+        if (!EnsureCanMutate())
+        {
+            return;
+        }
+
+        try
+        {
+            minutes = SessionIdlePolicy.ClampMinutes(minutes);
+            var policy = _policyStore.Load();
+            policy.IdleDisconnectMinutes = minutes;
+            _policyStore.Save(policy, Environment.UserName);
+            Save(settings => settings.IdleDisconnectMinutes = minutes);
+            IdleDisconnectMinutes = minutes;
+            ErrorMessage = null;
+            Notice = L.Get("settings.notice.idle");
+            _operator.NoteActivity();
+        }
+        catch (Exception exception)
+        {
+            ReportError(exception);
+        }
     }
 
     public async Task ApplyPortAsync(int port)

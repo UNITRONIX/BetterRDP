@@ -169,6 +169,22 @@ public sealed partial class UsersPage : Page
         }
     }
 
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedUser is not { } user)
+        {
+            return;
+        }
+
+        var confirmed = await ConfirmAsync(
+            L.Get("users.delete.title"),
+            L.Format("users.delete.body", ("account", user.AccountName)));
+        if (confirmed)
+        {
+            await ViewModel.DeleteAsync(user);
+        }
+    }
+
     private async void SetPassword_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.SelectedUser is not { CanManagePassword: true } user)
