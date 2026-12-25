@@ -35,6 +35,8 @@ sequenceDiagram
 
 The host app watches and manages those sessions through `wtsapi32`. It also shows whether Remote Desktop is enabled and writes a `.rdp` file the other person can open.
 
+Optionally, the `BetterRDP.Connector` service connects the host outbound to a BetterDesk server and exposes native RDP sessions to the BetterDesk web viewer. BetterDesk is not required for `mstsc` access and never opens an inbound path to the host. Details: [BETTERDESK-CONNECTOR.md](BETTERDESK-CONNECTOR.md).
+
 ## Session engine (concurrent RDP)
 
 `ISessionHostEngine` reports whether the BetterRDP ServiceDll wrapper is active and whether the Windows single-session limit is lifted:
@@ -87,10 +89,13 @@ Build the native DLL with `native/BetterRDP.SessionEngine/build.ps1` (VS C++ x64
 
 ```
 src/BetterRDP.Core/          models, service interfaces, INI catalog
-src/BetterRDP.WindowsHost/   WTS, TermService, firewall, users, settings, engine status
+src/BetterRDP.WindowsHost/   WTS, TermService, firewall, users, settings, engine status, connector stores/DPAPI
+src/BetterRDP.Connector/     outbound BetterDesk service, IronRDP bridge, Media Foundation H.264
 src/BetterRDP.HostApp/       WinUI 3 shell
 native/BetterRDP.SessionEngine/  ServiceDll wrapper + INI
 tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists, INI catalog
+tests/BetterRDP.WindowsHost.Tests/  Windows host services, engine, ACL/DPAPI stores
+tests/BetterRDP.Connector.Tests/    policy, input mapping, H.264/Media Foundation, error mapping
 ```
 
 `BetterRDP.Core` does not call Windows APIs, so the session board, `.rdp` export, and INI catalog are unit-tested without a fake host. UI text comes from JSON language files in `src/BetterRDP.Core/Localization/`; the contract is [LANGUAGES.md](LANGUAGES.md).
@@ -105,7 +110,9 @@ tests/BetterRDP.Core.Tests/  exporter, session filtering, port lists, INI catalo
 - `IRdpListenerConfig` — read/write `RDP-Tcp\PortNumber`, restart `TermService` and the services that depend on it.
 - `ISessionHostEngine` — status/health; `InstallAsync` / `UninstallAsync` / `EnableAsync` / `DisableAsync`.
 - `IAppLog` — local daily logs under `%LocalAppData%\BetterRDP\logs\` (`host-yyyyMMdd.log`). ViewModel failures write `Error` entries and still surface the message in page `InfoBar`s. **Ustawienia** shows the folder path, opens Explorer, and lists recent errors.
+- `IRdpBridge` — opens a local RDP session through IronRDP (`Devolutions.IronRdp`) against `127.0.0.1:<listener port>` using NLA/CredSSP, maps RDP graphics to H.264/Annex B with Media Foundation (hardware encoder when available, software fallback), and maps browser input JSON to RDP input. Passwords exist only in memory for the active connection and are never logged or persisted. The host engine must report `Ready` before a bridge session is allowed.
 - `BetterRDP.Service` — headless Windows service (`BetterRDP`, LocalSystem). It starts with the system, before any logon, and calls `TermService.EnsureRunning` on a timer. It does not open a window and does not install the session engine. The Settings page turns that service Automatic or Disabled. Closing the GUI leaves the service running. **Zamknij** on the tray icon asks for an administrator password, then stops the service until the next boot.
+- `BetterRDP.Connector` — optional outbound BetterDesk connector service (`BetterRDP.Connector`, LocalSystem, delayed auto-start, depends on `TermService`). It keeps a signed WebSocket to the BetterDesk server, enforces parallel-session limits, allowed-account lists and login throttling, and disconnects Windows RDP sessions with `WTSDisconnectSession` (never logoff) when the viewer closes. The local screen is never locked or blocked; a local user and remote viewers can work at the same time. Paired configuration lives in `%ProgramData%\BetterRDP\BetterDesk.json`; the directory and files are ACL-restricted to SYSTEM and Administrators, and the P-256 identity key is protected with machine-scoped DPAPI. Base64 legacy configs are migrated to DPAPI on first load.
 
 The app manifest requests administrator rights because disconnect, logoff, the listener port, and the local group require them. Session enumeration itself is a query.
 
@@ -121,6 +128,7 @@ WinUI 3, Mica, a left `NavigationView`, and session cards. The host is **single-
 | Użytkownicy | Remote Desktop Users with per-row status (`StatusHint`: role · state · hasło). Add an existing account, create a local account with a password (retry grant if group add fails), change a local password, remove a member from the group. |
 | Połączenie | Status tiles, enable/disable RDP (enable leaves firewall unchanged; accent on **Włącz** when off), start TermService, NLA toggle, **Otwórz port w zaporze** when the configured TCP port lacks an active allow rule, read-only diagnostics, export `.rdp` / `mstsc`. Busy ops use `ProgressRing` + operation text (same pattern as Silnik) and refresh status after success or error. |
 | Silnik | Capability, session limit, Windows state, collision scan, `termsrv` version, health. Enable / Disable / Install / Uninstall / Refresh. |
+| BetterDesk | Pairing (server address, pairing code, device name), host identity fingerprint/device ID with copy, connection/service/engine/active-session tiles, connector enabled toggle, max parallel sessions, allowed accounts, save/restart/unpair, last error and update time. |
 | Ustawienia | Refresh interval, idle RDP disconnect, start-with-Windows service, tray notifications, theme, listener port, local logs. |
 
 The board shows live logged-on sessions only (Active / Connected / Shadow, plus RDP still signing in). Local console and RDP both appear when a user is present. Listener, idle, disconnected, and empty console sign-in slots are hidden — they are not people. Optional idle disconnect (Settings) ends inactive RDP sessions after N minutes; the console is never auto-disconnected.
@@ -134,15 +142,15 @@ The Windows installer is Inno Setup (`installer/BetterRDP.iss`, built by `script
 | Capability | Behavior |
 | --- | --- |
 | UAC | `PrivilegesRequired=admin` — Setup and the installed host both elevate. |
-| Install dir | `%ProgramFiles%\BetterRDP` with the publish payload (including `Engine\`). |
+| Install dir | `%ProgramFiles%\BetterRDP` with the publish payload (including `Engine\` and `Connector\`). |
 | Shortcuts | Start Menu always; optional desktop icon. |
-| Autostart | Optional Windows service `BetterRDP` (LocalSystem, Automatic), the same service the Settings page controls. Setup deletes the old per-user `HKCU\...\Run\BetterRDP` value. |
-| Upgrade | Before copying files, Setup stops the host/service; if `ServiceDll` points at `BetterRDP.SessionEngine.dll`, it restores stock `termsrv.dll` and restarts TermService so the DLL unlocks (avoids DeleteFile error 5). After install it re-links `ServiceDll` when the engine was previously enabled. |
-| Uninstall | Add/Remove Programs; stops `BetterRDP.exe` and deletes the `BetterRDP` service, restores stock `ServiceDll` in Inno `[Code]` (no PowerShell Bypass) when the engine was linked, restarts TermService (`net stop`/`net start`, logged), then removes files. `restore-termservice.ps1` remains as a manual recovery helper (not invoked by Setup). |
+| Autostart | Optional Windows services `BetterRDP` (LocalSystem, Automatic) and `BetterRDP.Connector` (LocalSystem, delayed Automatic, depends on `TermService`). Setup deletes the old per-user `HKCU\...\Run\BetterRDP` value. |
+| Upgrade | Before copying files, Setup stops the host and both services; if `ServiceDll` points at `BetterRDP.SessionEngine.dll`, it restores stock `termsrv.dll` and restarts TermService so the DLL unlocks (avoids DeleteFile error 5). After install it re-links `ServiceDll` when the engine was previously enabled. |
+| Uninstall | Add/Remove Programs; stops `BetterRDP.exe` and deletes both services, removes `%ProgramData%\BetterRDP\BetterDesk*.json`, restores stock `ServiceDll` in Inno `[Code]` (no PowerShell Bypass) when the engine was linked, restarts TermService (`net stop`/`net start`, logged), then removes files. `restore-termservice.ps1` remains as a manual recovery helper (not invoked by Setup). |
 
 ## Out of scope
 
 - Auto-generating INI offsets after every Windows Update.
-- A web portal or a client install on connecting PCs.
-- RemoteApp, RD Gateway, HTML5 RDP.
-- BetterDesk.
+- A BetterDesk server implementation (BetterDesk is a separate project; BetterRDP ships only the host connector and uses the BetterDesk web viewer).
+- Native desktop viewer pairing with BetterDesk (remote access is web-based for now).
+- RemoteApp and RD Gateway.

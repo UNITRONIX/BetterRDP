@@ -58,7 +58,7 @@ VersionInfoDescription={#MyAppName} Setup
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppVersion}
 CloseApplications=yes
-CloseApplicationsFilter=BetterRDP.exe
+CloseApplicationsFilter=BetterRDP.exe,BetterRDP.Connector.exe
 RestartApplications=no
 UsedUserAreasWarning=no
 ; Show UAC shield on the Next/Install button path
@@ -329,6 +329,60 @@ begin
   Exec('taskkill.exe', '/IM BetterRDP.Service.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
 end;
 
+procedure StopConnectorService;
+begin
+  RunSc('stop BetterRDP.Connector');
+  Exec('taskkill.exe', '/IM BetterRDP.Connector.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+end;
+
+procedure InstallConnectorService;
+var
+  BinPath: String;
+  ResultCode: Integer;
+begin
+  RunSc('stop BetterRDP.Connector');
+  Sleep(400);
+  RunSc('delete BetterRDP.Connector');
+  Sleep(400);
+  if not WizardIsTaskSelected('autostart') then
+    Exit;
+
+  BinPath := ExpandConstant('{app}\Connector\BetterRDP.Connector.exe');
+  if not FileExists(BinPath) then
+  begin
+    Log('Connector executable missing: ' + BinPath);
+    Exit;
+  end;
+  if not Exec(
+    ExpandConstant('{sys}\sc.exe'),
+    'create BetterRDP.Connector binPath= "' + BinPath + '" start= delayed-auto DisplayName= "BetterRDP Connector" obj= LocalSystem depend= TermService',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Log('sc create BetterRDP.Connector did not start');
+    Exit;
+  end;
+  if ResultCode <> 0 then
+  begin
+    Log('sc create BetterRDP.Connector exit ' + IntToStr(ResultCode));
+    Exit;
+  end;
+
+  RunSc('description BetterRDP.Connector "Łączy BetterRDP z serwerem BetterDesk dla sesji zdalnych w przeglądarce."');
+  RunSc('start BetterRDP.Connector');
+end;
+
+procedure CleanConnectorData;
+var
+  DataDir: String;
+begin
+  DataDir := ExpandConstant('{commonappdata}\BetterRDP');
+  DeleteFile(DataDir + '\BetterDesk.json');
+  DeleteFile(DataDir + '\BetterDesk.json.tmp');
+  DeleteFile(DataDir + '\BetterDesk.status.json');
+  DeleteFile(DataDir + '\BetterDesk.status.json.tmp');
+  RemoveDir(DataDir);
+end;
+
 procedure InstallBackgroundService;
 var
   BinPath: String;
@@ -365,6 +419,7 @@ begin
   if CurStep = ssPostInstall then
   begin
     InstallBackgroundService;
+    InstallConnectorService;
     { Upgrade path: engine was linked before PrepareToInstall unlocked the DLL. }
     if EngineWasLinked then
       RelinkEngineServiceDll;
@@ -373,11 +428,14 @@ end;
 
 function InitializeUninstall(): Boolean;
 begin
-  { Stop the elevated host and the background service before removing files. }
+  { Stop the elevated host and the background services before removing files. }
   Exec('taskkill.exe', '/IM BetterRDP.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+  StopConnectorService;
+  RunSc('delete BetterRDP.Connector');
   StopBackgroundService;
   RunSc('delete BetterRDP');
   RestoreTermServiceFromUninstall;
+  CleanConnectorData;
   Result := True;
 end;
 
@@ -388,6 +446,7 @@ begin
   NeedsRestart := False;
   EngineWasLinked := False;
   Exec('taskkill.exe', '/IM BetterRDP.exe /F', '', SW_HIDE, ewWaitUntilTerminated, KillResultCode);
+  StopConnectorService;
   StopBackgroundService;
 
   { TermService keeps BetterRDP.SessionEngine.dll mapped while ServiceDll points at it.

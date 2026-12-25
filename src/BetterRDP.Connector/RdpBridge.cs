@@ -5,7 +5,9 @@ public sealed record RdpBridgeOpenRequest(
     string Password,
     int Width,
     int Height,
-    int RdpPort);
+    int RdpPort,
+    string DeviceId = "",
+    string AllowedAccounts = "");
 
 public sealed class RdpBridgeException : Exception
 {
@@ -30,14 +32,19 @@ public interface IRdpBridgeSession : IAsyncDisposable
 
     event Action<byte[]>? VideoFrame;
 
+    /// <summary>Raised with an error code when the RDP connection ends unexpectedly.</summary>
+    event Action<string>? Closed;
+
+    /// <summary>Starts the RDP reader/input actor. VideoFrame may only fire after this call.</summary>
+    Task StartAsync(CancellationToken cancellationToken);
+
     Task SendInputAsync(byte[] inputJson, CancellationToken cancellationToken);
 
     Task DisconnectAsync();
 }
 
 /// <summary>
-/// Temporary bridge used until the native RDP client component is wired in.
-/// It fails closed instead of pretending a session exists.
+/// Fail-closed bridge used in tests or when the native RDP client is disabled.
 /// </summary>
 public sealed class UnavailableRdpBridge : IRdpBridge
 {

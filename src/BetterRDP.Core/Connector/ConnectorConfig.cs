@@ -8,10 +8,8 @@ public sealed record BetterDeskConnectorConfig(
     string FingerprintHex,
     bool Enabled = true,
     int MaxSessions = 4,
-    string AllowedAccounts = "")
-{
-    public byte[] IdentityKeyPkcs8() => Convert.FromBase64String(IdentityKeyPkcs8Base64);
-}
+    string AllowedAccounts = "",
+    string IdentityKeyProtection = "");
 
 public sealed record BetterDeskConnectorStatus(
     bool Paired,

@@ -13,7 +13,13 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
+    <PackageReference Include="Devolutions.IronRdp" Version="2026.10.29" />
+    <PackageReference Include="Vortice.MediaFoundation" Version="3.9.0" />
     <ProjectReference Include="..\BetterRDP.Core\BetterRDP.Core.csproj" />
     <ProjectReference Include="..\BetterRDP.WindowsHost\BetterRDP.WindowsHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BetterRDP.Connector.Tests" />
   </ItemGroup>
 </Project>

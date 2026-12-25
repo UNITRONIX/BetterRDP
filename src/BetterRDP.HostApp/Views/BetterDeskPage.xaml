@@ -1,0 +1,196 @@
+<Page
+    x:Class="BetterRDP.HostApp.Views.BetterDeskPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:BetterRDP.HostApp.Controls"
+    xmlns:loc="using:BetterRDP.HostApp.Localization"
+    Background="Transparent">
+    <ScrollViewer>
+        <StackPanel Padding="28,8,28,24" Spacing="16" MaxWidth="860" HorizontalAlignment="Left">
+            <StackPanel>
+                <TextBlock Style="{ThemeResource TitleTextBlockStyle}" Text="{loc:T Key=betterdesk.title}" />
+                <TextBlock
+                    Margin="0,4,0,0"
+                    Opacity="0.7"
+                    Text="{loc:T Key=betterdesk.intro}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.NeedsOperator, Mode=OneWay}"
+                Message="{loc:T Key=shell.viewer}"
+                Severity="Warning" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasNotice, Mode=OneWay}"
+                Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
+                Severity="Success" />
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="8"
+                Visibility="{x:Bind ViewModel.HasOperationProgress, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                <ProgressRing
+                    Width="28"
+                    Height="28"
+                    IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Text="{x:Bind ViewModel.OperationProgress, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Grid ColumnSpacing="12" RowSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <controls:StatusTile Title="{loc:T Key=betterdesk.tile.connection}" Value="{x:Bind ViewModel.ConnectionState, Mode=OneWay}" />
+                <controls:StatusTile Grid.Column="1" Title="{loc:T Key=betterdesk.tile.service}" Value="{x:Bind ViewModel.ServiceState, Mode=OneWay}" />
+                <controls:StatusTile Grid.Column="2" Title="{loc:T Key=betterdesk.tile.engine}" Value="{x:Bind ViewModel.EngineCapability, Mode=OneWay}" />
+                <controls:StatusTile Grid.Column="3" Title="{loc:T Key=betterdesk.tile.sessions}" Value="{x:Bind ViewModel.ActiveSessions, Mode=OneWay}" />
+            </Grid>
+
+            <Border Style="{StaticResource HostCardStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontWeight="SemiBold" Text="{loc:T Key=betterdesk.pair.title}" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="{loc:T Key=betterdesk.pair.hint}"
+                        TextWrapping="Wrap" />
+                    <TextBox
+                        Header="{loc:T Key=betterdesk.pair.server}"
+                        IsEnabled="{x:Bind ViewModel.CanMutate, Mode=OneWay}"
+                        PlaceholderText="http://betterdesk.example.com:21114"
+                        Text="{x:Bind ViewModel.ServerUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox
+                        Header="{loc:T Key=betterdesk.pair.code}"
+                        IsEnabled="{x:Bind ViewModel.CanMutate, Mode=OneWay}"
+                        Text="{x:Bind ViewModel.PairingCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox
+                        Header="{loc:T Key=betterdesk.pair.devicename}"
+                        IsEnabled="{x:Bind ViewModel.CanMutate, Mode=OneWay}"
+                        Text="{x:Bind ViewModel.DeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button
+                        HorizontalAlignment="Left"
+                        Click="Pair_Click"
+                        Content="{loc:T Key=betterdesk.pair.action}"
+                        IsEnabled="{x:Bind ViewModel.CanPair, Mode=OneWay}"
+                        Style="{ThemeResource AccentButtonStyle}" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Style="{StaticResource HostCardStyle}"
+                Visibility="{x:Bind ViewModel.ShowPairingIdentity, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Spacing="8">
+                    <TextBlock FontWeight="SemiBold" Text="{loc:T Key=betterdesk.identity.title}" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="{loc:T Key=betterdesk.identity.fingerprint}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        FontFamily="Consolas"
+                        FontSize="12"
+                        IsTextSelectionEnabled="True"
+                        Text="{x:Bind ViewModel.Fingerprint, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="{loc:T Key=betterdesk.identity.deviceid}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        FontFamily="Consolas"
+                        FontSize="12"
+                        IsTextSelectionEnabled="True"
+                        Text="{x:Bind ViewModel.DeviceId, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <Button
+                        HorizontalAlignment="Left"
+                        Click="CopyFingerprint_Click"
+                        Content="{loc:T Key=betterdesk.identity.copy}"
+                        IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Style="{StaticResource HostCardStyle}"
+                Visibility="{x:Bind ViewModel.Paired, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontWeight="SemiBold" Text="{loc:T Key=betterdesk.policy.title}" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="{loc:T Key=betterdesk.policy.hint}"
+                        TextWrapping="Wrap" />
+                    <ToggleSwitch
+                        x:Name="EnabledToggle"
+                        Header="{loc:T Key=betterdesk.policy.enabled}"
+                        IsEnabled="{x:Bind ViewModel.CanToggleEnabled, Mode=OneWay}"
+                        IsOn="{x:Bind ViewModel.Enabled, Mode=OneWay}"
+                        OffContent="{loc:T Key=common.disabled}"
+                        OnContent="{loc:T Key=common.enabled}"
+                        Toggled="EnabledToggle_Toggled" />
+                    <NumberBox
+                        x:Name="SessionsBox"
+                        Header="{loc:T Key=betterdesk.policy.maxsessions}"
+                        IsEnabled="{x:Bind ViewModel.CanMutate, Mode=OneWay}"
+                        Maximum="32"
+                        Minimum="1"
+                        SmallChange="1"
+                        SpinButtonPlacementMode="Inline"
+                        ValueChanged="SessionsBox_ValueChanged" />
+                    <TextBox
+                        Header="{loc:T Key=betterdesk.policy.allowed}"
+                        IsEnabled="{x:Bind ViewModel.CanMutate, Mode=OneWay}"
+                        PlaceholderText="{loc:T Key=betterdesk.policy.allowed.hint}"
+                        Text="{x:Bind ViewModel.AllowedAccounts, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            Click="Save_Click"
+                            Content="{loc:T Key=betterdesk.policy.save}"
+                            IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
+                            Style="{ThemeResource AccentButtonStyle}" />
+                        <Button
+                            Click="RestartService_Click"
+                            Content="{loc:T Key=betterdesk.policy.restart}"
+                            IsEnabled="{x:Bind ViewModel.CanRestartService, Mode=OneWay}" />
+                        <Button
+                            Click="Unpair_Click"
+                            Content="{loc:T Key=betterdesk.policy.unpair}"
+                            IsEnabled="{x:Bind ViewModel.CanUnpair, Mode=OneWay}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource HostCardStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock FontWeight="SemiBold" Text="{loc:T Key=betterdesk.status.title}" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="{loc:T Key=betterdesk.status.lasterror}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        IsTextSelectionEnabled="True"
+                        Text="{x:Bind ViewModel.LastError, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Opacity="0.7"
+                        Text="{loc:T Key=betterdesk.status.updated}"
+                        TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind ViewModel.UpdatedAt, Mode=OneWay}" TextWrapping="Wrap" />
+                    <Button
+                        HorizontalAlignment="Left"
+                        Click="Refresh_Click"
+                        Content="{loc:T Key=common.refresh}"
+                        IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

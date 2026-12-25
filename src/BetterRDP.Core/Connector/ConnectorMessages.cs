@@ -36,5 +36,17 @@ public static class ConnectorErrorCodes
     public const string EngineNotReady = "engine_not_ready";
     public const string SessionLimit = "session_limit";
     public const string RdpUnavailable = "rdp_unavailable";
+    public const string RateLimited = "rate_limited";
     public const string SessionFailed = "session_failed";
+
+    public static string GenericMessage(string? code) => code switch
+    {
+        InvalidCredentials => "The Windows user name or password is incorrect.",
+        AccountUnavailable => "This Windows account is unavailable for remote sign-in.",
+        EngineNotReady => "The BetterRDP session engine is not ready on this host.",
+        SessionLimit => "The host has reached its remote session limit.",
+        RdpUnavailable => "Remote Desktop is not available on this host.",
+        RateLimited => "Too many failed sign-in attempts. Try again later.",
+        _ => "Could not open the Remote Desktop session."
+    };
 }

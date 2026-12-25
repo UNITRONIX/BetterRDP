@@ -121,6 +121,7 @@ public sealed partial class MainWindow : Window
         "users" => new UsersPage(App.Services.GetRequiredService<UsersViewModel>()),
         "connection" => new ConnectionPage(App.Services.GetRequiredService<ConnectionViewModel>()),
         "engine" => new EnginePage(App.Services.GetRequiredService<EngineViewModel>()),
+        "betterdesk" => new BetterDeskPage(App.Services.GetRequiredService<BetterDeskViewModel>()),
         "settings" => new SettingsPage(App.Services.GetRequiredService<SettingsViewModel>()),
         _ => new SessionsPage(App.Services.GetRequiredService<SessionsViewModel>())
     };
@@ -146,6 +147,7 @@ public sealed partial class MainWindow : Window
         NavUsers.Content = L.Get("nav.users");
         NavConnection.Content = L.Get("nav.connection");
         NavEngine.Content = L.Get("nav.engine");
+        NavBetterDesk.Content = L.Get("nav.betterdesk");
         NavSettings.Content = L.Get("nav.settings");
         ViewerBanner.Message = L.Get("shell.viewer");
     }

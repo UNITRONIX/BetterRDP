@@ -39,6 +39,27 @@ if (-not (Test-Path $serviceExe)) {
 }
 Copy-Item $serviceExe (Join-Path $out "BetterRDP.Service.exe") -Force
 
+$connectorStage = Join-Path $root "artifacts\connector"
+if (Test-Path $connectorStage) {
+    Remove-Item $connectorStage -Recurse -Force
+}
+dotnet publish (Join-Path $root "src\BetterRDP.Connector\BetterRDP.Connector.csproj") `
+    -c Release `
+    -r win-x64 `
+    --self-contained true `
+    -o $connectorStage
+
+$connectorExe = Join-Path $connectorStage "BetterRDP.Connector.exe"
+if (-not (Test-Path $connectorExe)) {
+    throw "Publish did not produce BetterRDP.Connector.exe in $connectorStage."
+}
+$connectorOut = Join-Path $out "Connector"
+if (Test-Path $connectorOut) {
+    Remove-Item $connectorOut -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path $connectorOut | Out-Null
+Copy-Item (Join-Path $connectorStage "*") $connectorOut -Recurse -Force
+
 $shell = New-Object -ComObject WScript.Shell
 $shortcutPath = Join-Path $out $shortcutName
 $shortcut = $shell.CreateShortcut($shortcutPath)

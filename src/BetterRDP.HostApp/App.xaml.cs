@@ -3,6 +3,7 @@ using BetterRDP.Core.Services;
 using BetterRDP.HostApp.Services;
 using BetterRDP.HostApp.ViewModels;
 using BetterRDP.WindowsHost;
+using BetterRDP.WindowsHost.Connector;
 using BetterRDP.WindowsHost.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
@@ -76,6 +77,10 @@ public partial class App : Application
         services.AddSingleton<UsersViewModel>();
         services.AddSingleton<ConnectionViewModel>();
         services.AddSingleton<EngineViewModel>();
+        services.AddSingleton<ConnectorConfigStore>();
+        services.AddSingleton<ConnectorStatusStore>();
+        services.AddSingleton<BetterDeskPairingClient>();
+        services.AddSingleton<BetterDeskViewModel>();
         services.AddSingleton<SettingsViewModel>();
         return services.BuildServiceProvider();
     }

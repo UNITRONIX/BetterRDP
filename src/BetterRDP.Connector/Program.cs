@@ -1,7 +1,10 @@
 using BetterRDP.Connector;
 using BetterRDP.Core.Connector;
 using BetterRDP.Core.Services;
+using BetterRDP.WindowsHost.Connector;
+using BetterRDP.WindowsHost.Engine;
 using BetterRDP.WindowsHost.Logging;
+using BetterRDP.WindowsHost.Wts;
 
 if (args.Length > 0 && string.Equals(args[0], "--pair", StringComparison.OrdinalIgnoreCase))
 {
@@ -21,7 +24,10 @@ builder.Services.AddSingleton<IAppLog, FileAppLog>();
 builder.Services.AddSingleton<ConnectorConfigStore>();
 builder.Services.AddSingleton<ConnectorStatusStore>();
 builder.Services.AddSingleton<BetterDeskPairingClient>();
-builder.Services.AddSingleton<IRdpBridge, UnavailableRdpBridge>();
+builder.Services.AddSingleton<ISessionHostEngine, SessionHostEngine>();
+builder.Services.AddSingleton<ISessionMonitor, WtsSessionMonitor>();
+builder.Services.AddSingleton<ConnectorLoginThrottle>();
+builder.Services.AddSingleton<IRdpBridge, IronRdpBridge>();
 builder.Services.AddHostedService<ConnectorWorker>();
 builder.Build().Run();
 return 0;
@@ -47,7 +53,7 @@ internal static class PairCommand
         string deviceId;
         if (existing is not null && !string.IsNullOrWhiteSpace(existing.IdentityKeyPkcs8Base64))
         {
-            identity = HostIdentity.ImportPkcs8(existing.IdentityKeyPkcs8());
+            identity = HostIdentity.ImportPkcs8(ConnectorIdentityProtection.UnprotectToPkcs8(existing));
             deviceId = existing.DeviceId;
         }
         else
@@ -76,12 +82,20 @@ internal static class PairCommand
                 return 1;
             }
 
-            var config = new BetterDeskConnectorConfig(
-                serverUrl.TrimEnd('/'),
+            var paired = ConnectorConfigStore.CreatePaired(
+                serverUrl,
                 result.DeviceId ?? deviceId,
                 deviceName,
-                Convert.ToBase64String(identity.ExportPkcs8()),
+                identity,
                 result.Fingerprint ?? identity.FingerprintHex);
+            var config = existing is null
+                ? paired
+                : paired with
+                {
+                    Enabled = existing.Enabled,
+                    MaxSessions = existing.MaxSessions,
+                    AllowedAccounts = existing.AllowedAccounts
+                };
             store.Save(config);
             statusStore.Write(new BetterDeskConnectorStatus(true, false, config.DeviceId, config.FingerprintHex));
             Console.WriteLine($"Paired {config.DeviceId}");

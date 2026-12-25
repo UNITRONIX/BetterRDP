@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using BetterRDP.Core.Connector;
 
-namespace BetterRDP.Connector;
+namespace BetterRDP.WindowsHost.Connector;
 
 public sealed record BetterRdpPairRequest(
     [property: JsonPropertyName("code")] string Code,

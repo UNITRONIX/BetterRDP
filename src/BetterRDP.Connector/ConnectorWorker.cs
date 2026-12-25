@@ -1,8 +1,9 @@
 using System.Net.WebSockets;
-using System.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
 using BetterRDP.Core.Connector;
 using BetterRDP.Core.Services;
+using BetterRDP.WindowsHost.Connector;
 using BetterRDP.WindowsHost.Rdp;
 
 namespace BetterRDP.Connector;
@@ -16,23 +17,33 @@ public sealed class ConnectorWorker : BackgroundService
     private readonly ConnectorConfigStore _configStore;
     private readonly ConnectorStatusStore _statusStore;
     private readonly IRdpBridge _bridge;
+    private readonly ISessionHostEngine _engine;
+    private readonly ISessionMonitor _sessionsMonitor;
     private readonly IAppLog _log;
+    private readonly object _sessionSync = new();
+    private readonly object _statusSync = new();
     private readonly Dictionary<uint, ConnectorSession> _sessions = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
 
     private ClientWebSocket? _socket;
     private BetterDeskConnectorConfig? _config;
     private HostIdentity? _identity;
+    private string? _engineCapability;
+    private bool _orphansSwept;
 
     public ConnectorWorker(
         ConnectorConfigStore configStore,
         ConnectorStatusStore statusStore,
         IRdpBridge bridge,
+        ISessionHostEngine engine,
+        ISessionMonitor sessionsMonitor,
         IAppLog log)
     {
         _configStore = configStore;
         _statusStore = statusStore;
         _bridge = bridge;
+        _engine = engine;
+        _sessionsMonitor = sessionsMonitor;
         _log = log;
     }
 
@@ -47,19 +58,41 @@ public sealed class ConnectorWorker : BackgroundService
                 _config = _configStore.Load();
                 if (_config is null || !_config.Enabled)
                 {
-                    _statusStore.Write(new BetterDeskConnectorStatus(Paired: _config is not null, Connected: false));
+                    WriteStatus(new BetterDeskConnectorStatus(Paired: _config is not null, Connected: false));
                     await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
                     continue;
                 }
 
-                _identity = HostIdentity.ImportPkcs8(_config.IdentityKeyPkcs8());
+                HostIdentity identity;
+                try
+                {
+                    var pkcs8 = ConnectorIdentityProtection.UnprotectToPkcs8(_config);
+                    identity = HostIdentity.ImportPkcs8(pkcs8);
+                    Array.Clear(pkcs8);
+                }
+                catch (Exception exception) when (exception is CryptographicException or FormatException)
+                {
+                    _log.Error(nameof(ConnectorWorker), "Stored identity could not be decrypted.");
+                    WriteStatus(new BetterDeskConnectorStatus(true, false, _config.DeviceId,
+                        _config.FingerprintHex, LastError: "identity_unreadable"));
+                    await Task.Delay(MaxReconnectDelay, stoppingToken);
+                    continue;
+                }
+                _identity = identity;
                 if (!string.Equals(_identity.FingerprintHex, _config.FingerprintHex, StringComparison.OrdinalIgnoreCase))
                 {
                     _log.Error(nameof(ConnectorWorker), "Stored identity fingerprint does not match the configured value.");
-                    _statusStore.Write(new BetterDeskConnectorStatus(true, false, _config.DeviceId,
+                    WriteStatus(new BetterDeskConnectorStatus(true, false, _config.DeviceId,
                         _identity.FingerprintHex, LastError: "fingerprint_mismatch"));
                     await Task.Delay(MaxReconnectDelay, stoppingToken);
                     continue;
+                }
+
+                _engineCapability = await ReadEngineCapabilityAsync(stoppingToken);
+                if (!_orphansSwept)
+                {
+                    await SweepOrphanedSessionsAsync(_config, stoppingToken);
+                    _orphansSwept = true;
                 }
 
                 await RunConnectionAsync(_config, _identity, stoppingToken);
@@ -74,9 +107,9 @@ public sealed class ConnectorWorker : BackgroundService
                 _log.Error(nameof(ConnectorWorker), "Connector connection failed: " + exception.Message, exception);
                 if (_config is not null)
                 {
-                    _statusStore.Write(new BetterDeskConnectorStatus(
+                    WriteStatus(new BetterDeskConnectorStatus(
                         true, false, _config.DeviceId, _config.FingerprintHex,
-                        ActiveSessions: 0, LastError: exception.Message));
+                        _engineCapability, ActiveSessions: 0, LastError: exception.GetType().Name));
                 }
                 try
                 {
@@ -90,7 +123,7 @@ public sealed class ConnectorWorker : BackgroundService
             }
             finally
             {
-                await CloseSessionsAsync(notify: false);
+                await CloseSessionsAsync();
                 _socket?.Dispose();
                 _socket = null;
             }
@@ -108,7 +141,7 @@ public sealed class ConnectorWorker : BackgroundService
         _log.Info(nameof(ConnectorWorker), $"Connecting to {uri.Host}{uri.AbsolutePath} as {config.DeviceId}.");
         await socket.ConnectAsync(uri, stoppingToken);
         _socket = socket;
-        _statusStore.Write(new BetterDeskConnectorStatus(true, true, config.DeviceId, identity.FingerprintHex));
+        WriteStatus(new BetterDeskConnectorStatus(true, true, config.DeviceId, identity.FingerprintHex, _engineCapability));
         _log.Info(nameof(ConnectorWorker), "Connected to BetterDesk.");
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -119,20 +152,24 @@ public sealed class ConnectorWorker : BackgroundService
 
             if (message.Value.Type == WebSocketMessageType.Text)
             {
-                await HandleAgentTextAsync(message.Value.Payload, linked.Token);
+                await HandleAgentTextAsync(message.Value.Payload, linked.Token, config, identity);
             }
             else
             {
-                await HandleAgentBinaryAsync(message.Value.Payload, linked.Token);
+                HandleAgentBinary(message.Value.Payload);
             }
 
-            _statusStore.Write(new BetterDeskConnectorStatus(
+            WriteStatus(new BetterDeskConnectorStatus(
                 true, true, config.DeviceId, identity.FingerprintHex,
-                ActiveSessions: _sessions.Count));
+                _engineCapability, ActiveSessions: ActiveSessionCount()));
         }
     }
 
-    private async Task HandleAgentTextAsync(byte[] payload, CancellationToken cancellationToken)
+    private async Task HandleAgentTextAsync(
+        byte[] payload,
+        CancellationToken cancellationToken,
+        BetterDeskConnectorConfig config,
+        HostIdentity identity)
     {
         string? type;
         JsonElement root;
@@ -158,19 +195,42 @@ public sealed class ConnectorWorker : BackgroundService
             case "session_open":
                 if (TryReadHandle(root, out var handle) && _identity is not null)
                 {
-                    if (_config is not null && _sessions.Count >= Math.Max(1, _config.MaxSessions))
+                    OpenSessionResult openResult;
+                    ConnectorSession? session = null;
+                    lock (_sessionSync)
+                    {
+                        if (_sessions.Count >= Math.Max(1, config.MaxSessions))
+                        {
+                            openResult = OpenSessionResult.Limit;
+                        }
+                        else if (_sessions.ContainsKey(handle))
+                        {
+                            openResult = OpenSessionResult.Duplicate;
+                        }
+                        else
+                        {
+                            session = new ConnectorSession(
+                                handle,
+                                identity,
+                                _bridge,
+                                _log,
+                                frame => SendBinaryAsync(frame, cancellationToken),
+                                ResolveRdpPort(),
+                                config.DeviceId,
+                                config.AllowedAccounts);
+                            _sessions[handle] = session;
+                            openResult = OpenSessionResult.Opened;
+                        }
+                    }
+
+                    if (openResult == OpenSessionResult.Limit)
                     {
                         await SendControlAsync(new { type = "session_ack", handle, ok = false, error = "session_limit" }, cancellationToken);
                         return;
                     }
-                    var session = new ConnectorSession(
-                        handle,
-                        _identity,
-                        _bridge,
-                        _log,
-                        frame => SendBinaryAsync(frame, cancellationToken),
-                        ResolveRdpPort());
-                    _sessions[handle] = session;
+                    if (openResult == OpenSessionResult.Duplicate)
+                        return;
+
                     await SendControlAsync(new { type = "session_ack", handle, ok = true }, cancellationToken);
                     _log.Info(nameof(ConnectorWorker), $"Session {handle} opened.");
                 }
@@ -178,13 +238,13 @@ public sealed class ConnectorWorker : BackgroundService
             case "session_close":
                 if (TryReadHandle(root, out var closeHandle))
                 {
-                    await CloseSessionAsync(closeHandle, notify: false);
+                    _ = CloseSessionInBackgroundAsync(closeHandle);
                 }
                 break;
         }
     }
 
-    private async Task HandleAgentBinaryAsync(byte[] frame, CancellationToken cancellationToken)
+    private void HandleAgentBinary(byte[] frame)
     {
         uint handle;
         byte kind;
@@ -197,15 +257,18 @@ public sealed class ConnectorWorker : BackgroundService
         {
             return;
         }
-        if (!_sessions.TryGetValue(handle, out var session)) return;
+
+        ConnectorSession? session;
+        lock (_sessionSync)
+        {
+            _sessions.TryGetValue(handle, out session);
+        }
+        if (session is null) return;
+
         if (kind == AgentFrameCodec.KindText)
-        {
-            await session.HandleViewerTextAsync(payload, cancellationToken);
-        }
+            session.EnqueueViewerText(payload);
         else
-        {
-            await session.HandleViewerBinaryAsync(payload, cancellationToken);
-        }
+            session.EnqueueViewerBinary(payload);
     }
 
     private static bool TryReadHandle(JsonElement root, out uint handle)
@@ -215,20 +278,64 @@ public sealed class ConnectorWorker : BackgroundService
                element.TryGetUInt32(out handle);
     }
 
-    private int ResolveRdpPort()
+    private static int ResolveRdpPort()
+    {
+        return WindowsRdpStatus.TryReadListenerPort(out var port) ? port : 0;
+    }
+
+    private async Task<string?> ReadEngineCapabilityAsync(CancellationToken cancellationToken)
     {
         try
         {
-            var port = new RegistryRdpListenerConfig()
-                .GetPortAsync(CancellationToken.None)
-                .GetAwaiter()
-                .GetResult();
-            if (port is > 0 and < 65536) return port;
+            var status = await _engine.GetStatusAsync(cancellationToken);
+            return status.Capability.ToString();
         }
-        catch
+        catch (Exception exception)
         {
+            _log.Error(nameof(ConnectorWorker), "Engine status check failed: " + exception.Message);
+            return null;
         }
-        return 3389;
+    }
+
+    private async Task SweepOrphanedSessionsAsync(BetterDeskConnectorConfig config, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var prefix = SessionClientName.DevicePrefix(config.DeviceId);
+            var sessions = await _sessionsMonitor.GetSessionsAsync(cancellationToken);
+            foreach (var session in sessions)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (session.IsCurrent) continue;
+                if (string.IsNullOrWhiteSpace(session.ClientName)) continue;
+                if (!session.ClientName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    await _sessionsMonitor.DisconnectAsync(session.SessionId, cancellationToken);
+                    _log.Info(nameof(ConnectorWorker), $"Disconnected orphaned Windows session {session.SessionId}.");
+                }
+                catch (Exception exception)
+                {
+                    _log.Error(nameof(ConnectorWorker), $"Failed to disconnect orphaned session {session.SessionId}: {exception.Message}");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _log.Error(nameof(ConnectorWorker), "Orphan session sweep failed: " + exception.Message);
+        }
+    }
+
+    private int ActiveSessionCount()
+    {
+        lock (_sessionSync)
+        {
+            return _sessions.Count;
+        }
     }
 
     private async Task SendControlAsync<T>(T message, CancellationToken cancellationToken)
@@ -258,22 +365,60 @@ public sealed class ConnectorWorker : BackgroundService
         }
     }
 
-    private async Task CloseSessionAsync(uint handle, bool notify)
+    private async Task CloseSessionInBackgroundAsync(uint handle)
     {
-        if (!_sessions.Remove(handle, out var session)) return;
-        await session.CloseAsync(keepWindowsSession: true);
-        _log.Info(nameof(ConnectorWorker), $"Session {handle} closed.");
-        if (notify)
+        ConnectorSession? session;
+        lock (_sessionSync)
         {
-            await SendControlAsync(new { type = "session_closed", handle }, CancellationToken.None);
+            _sessions.Remove(handle, out session);
+        }
+        if (session is null) return;
+        try
+        {
+            await session.CloseAsync(keepWindowsSession: true);
+        }
+        catch (Exception exception)
+        {
+            _log.Error(nameof(ConnectorWorker), $"Session {handle} close failed: {exception.GetType().Name}");
+        }
+        _log.Info(nameof(ConnectorWorker), $"Session {handle} closed.");
+        if (_config is not null && _identity is not null)
+        {
+            WriteStatus(new BetterDeskConnectorStatus(
+                true, _socket?.State == WebSocketState.Open, _config.DeviceId, _identity.FingerprintHex,
+                _engineCapability, ActiveSessions: ActiveSessionCount()));
         }
     }
 
-    private async Task CloseSessionsAsync(bool notify)
+    private async Task CloseSessionsAsync()
     {
-        foreach (var handle in _sessions.Keys.ToArray())
+        List<(uint Handle, ConnectorSession Session)> closing = new();
+        lock (_sessionSync)
         {
-            await CloseSessionAsync(handle, notify);
+            foreach (var pair in _sessions)
+                closing.Add((pair.Key, pair.Value));
+            _sessions.Clear();
+        }
+        if (closing.Count == 0) return;
+
+        await Task.WhenAll(closing.Select(async item =>
+        {
+            try
+            {
+                await item.Session.CloseAsync(keepWindowsSession: true);
+            }
+            catch (Exception exception)
+            {
+                _log.Error(nameof(ConnectorWorker), $"Session {item.Handle} close failed: {exception.GetType().Name}");
+            }
+        }));
+    }
+
+    private void WriteStatus(BetterDeskConnectorStatus status)
+    {
+        lock (_statusSync)
+        {
+            _statusStore.Write(status);
         }
     }
 
@@ -304,5 +449,12 @@ public sealed class ConnectorWorker : BackgroundService
                 return (result.MessageType, stream.ToArray());
             }
         }
+    }
+
+    private enum OpenSessionResult
+    {
+        Opened,
+        Limit,
+        Duplicate
     }
 }

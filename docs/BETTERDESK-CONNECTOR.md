@@ -3,26 +3,46 @@
 The connector is an optional Windows service (`BetterRDP.Connector`) that opens an
 outbound WebSocket to a BetterDesk server and exposes native Windows RDP sessions
 to the BetterDesk web viewer. The host never accepts inbound traffic from BetterDesk.
+Standard `mstsc` / port 3389 access stays independent.
+
+## Requirements
+
+- The BetterDesk server must run with `BETTERRDP_ENABLED=true`. With the default
+  `false`, pairing, device info, agent and viewer routes answer `503 betterrdp_disabled`.
+- BetterRDP host engine capability must be `Ready` (parallel sessions enabled). Other
+  capabilities fail the session with `engine_not_ready` before credentials are used.
+- Windows Remote Desktop must be enabled with NLA and a valid listener on
+  `127.0.0.1:<RDP port>` (read from the RDP-Tcp registry listener configuration).
+- Browser: a Chromium-based browser with WebCodecs H.264 support.
 
 ## Pairing
 
-1. An operator creates a short pairing code in the BetterDesk console
-   (`POST /api/pairing/codes`).
-2. On the host:
+1. Enable `BETTERRDP_ENABLED=true` on the BetterDesk server and create a short pairing
+   code in the BetterDesk console (**Pairing** → **New code**). With the integration
+   enabled the page also shows the BetterRDP host API address (the public server host
+   with the Go API port, for example `http://78.31.94.73:21114`).
+2. On the host, open **BetterDesk** in the BetterRDP HostApp, enter the server **API**
+   address (not the console address), the pairing code and a device name, and click
+   **Pair**. Alternatively:
 
    ```powershell
-   BetterRDP.Connector.exe --pair https://betterdesk.example:21114 CODE "Lab PC"
+   BetterRDP.Connector.exe --pair http://78.31.94.73:21114 CODE "Lab PC"
    ```
 
-   The command generates a P-256 identity key (if the host is not paired yet) and
-   calls `POST /api/betterrdp/pair` with the device id, name and base64 SPKI public
+   The host generates a P-256 identity key (or reuses the existing key when re-pairing)
+   and calls `POST /api/betterrdp/pair` with the device id, name and base64 SPKI public
    key. The server consumes the pairing code, creates a `betterrdp` peer record and
    stores the identity key and its SHA-256 fingerprint.
-3. The command prints the device id and fingerprint and writes
-   `%ProgramData%\BetterRDP\BetterDesk.json`. The service reads that file on start.
+3. The host displays the device id and fingerprint. The HostApp writes
+   `%ProgramData%\BetterRDP\BetterDesk.json`; the service reads it on start and pair
+   changes restart the service. The data directory and files are ACL-restricted to
+   `SYSTEM` and `Administrators` with inheritance disabled. The identity key is
+   protected with machine-scoped DPAPI (`IdentityKeyProtection: "dpapi"`); legacy
+   plaintext base64 keys are migrated on first load.
 
 The fingerprint is pinned: the web client only accepts a host handshake signed by
-the key whose SHA-256 matches the fingerprint stored for the device.
+the key whose SHA-256 matches the fingerprint stored for the device. Compare the
+fingerprint in the BetterDesk console with the one shown on the host before connecting.
 
 ## Agent channel
 
@@ -44,6 +64,10 @@ The server pairs one browser viewer with the paired host and relays opaque frame
 - Binary frames on the agent link are `[handle:4 BE][kind:1][payload]`, where
   `kind` is `0` for a text frame and `1` for a binary frame. The hub adds/strips
   the handle so the browser side sees the original payload unchanged.
+- The host enforces `MaxSessions` (1–32, default 4); excess opens receive
+  `session_ack` with `error: "session_limit"`. Duplicate handles are ignored.
+- Outbound video is bounded; when the queue is full, the oldest non-keyframe packet
+  is dropped and keyframes are preserved.
 
 ## End-to-end handshake (browser <-> host)
 
@@ -79,7 +103,21 @@ Frame types: `1` control JSON, `2` video, `3` input, `4` clipboard, `5` audio.
   `{"type":"status","state":"starting|ready|error","code":"...","message":"..."}`
   `ready` carries the session size; error codes: `invalid_credentials`,
   `account_unavailable`, `engine_not_ready`, `session_limit`, `rdp_unavailable`,
-  `session_failed`.
+  `rate_limited`, `session_failed`.
+
+`ready` is sent immediately before the first video packet. Error messages shown to
+the browser are generic and browser-safe; internal exception details stay in host
+logs without credentials.
+
+## Input (type `3`)
+
+JSON UTF-8 frames from the browser:
+
+- Mouse: `{"type":"mouse","action":"move|down|up|wheel","x":..,"y":..,"button":0..4,"buttons":mask,"delta":..,"deltaX":..}`
+- Keyboard: `{"type":"key","action":"down|up","code":"KeyA","key":"a","modifiers":..}`
+
+The host maps keys to Set 1 scancodes and releases all held keys/buttons when the
+session closes or the browser window loses focus.
 
 ## Video packet (type `2`)
 
@@ -88,13 +126,33 @@ Frame types: `1` control JSON, `2` video, `3` input, `4` clipboard, `5` audio.
 [codec len:1][codec UTF-8][encoded chunk]
 ```
 
-The browser decodes with WebCodecs `VideoDecoder` using the announced codec string.
+Frames are captured from IronRDP, converted to NV12 and encoded to H.264 with Media
+Foundation (hardware encoder when available, software low-latency MFT fallback).
+Chunks are Annex B; keyframes carry SPS/PPS and the codec string is derived from the
+SPS (e.g. `avc1.4d401e`). The browser decodes with WebCodecs `VideoDecoder`.
 
 ## Local RDP session
 
-Each session must be backed by the native Windows RDP stack: the connector opens
-a local RDP connection to `127.0.0.1:<RDP port>` with the supplied Windows
-credentials, so Windows creates a normal RDP session (logon rules, UAC, secure
-desktop, disconnect/reconnect semantics). Closing the session disconnects it
-(`WTSDisconnectSession`) so the account stays logged in and can be resumed; it is
-not a logoff.
+Each session is backed by the native Windows RDP stack: the connector opens a local
+RDP connection to `127.0.0.1:<RDP port>` with the supplied Windows credentials through
+IronRDP (NLA/CredSSP), so Windows creates a normal RDP session (logon rules, UAC,
+secure desktop, disconnect/reconnect semantics).
+
+- Usernames accept `DOMAIN\\user`, `user@domain` (UPN) or a bare local user.
+- Optional `AllowedAccounts` restricts which accounts may open sessions; an empty list
+  allows any valid Windows account.
+- Repeated failed logins are throttled per account (5 failures in 5 minutes lock the
+  account out for 1 minute, reported as `rate_limited`).
+- Windows error codes are mapped to the safe error codes above (bad credentials,
+  locked/disabled/expired accounts, RDP down, etc.).
+- Each connection uses a unique RDP `ClientName` (`BRDP` + 6 hex device hash + 5 hex
+  random, 15 chars). When the viewer closes or disconnects, the host disconnects that
+  Windows session with `WTSDisconnectSession` — never logoff — so the account stays
+  logged in and the next connection resumes the same Windows session.
+- Connector/session start sweeps leftover sessions whose `ClientName` carries this
+  device prefix and disconnects them (never logoff).
+- The local console screen is **not** locked or blocked; a local user can keep working
+  while remote viewers connect. Closing a viewer only disconnects the RDP session.
+
+Passwords exist only in memory inside the E2E channel and the active RDP handshake;
+they are never logged, persisted, or exposed to the BetterDesk server.

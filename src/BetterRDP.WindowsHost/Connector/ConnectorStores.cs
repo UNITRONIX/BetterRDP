@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using BetterRDP.Core.Connector;
 
-namespace BetterRDP.Connector;
+namespace BetterRDP.WindowsHost.Connector;
 
 public sealed class ConnectorConfigStore
 {
@@ -45,8 +45,11 @@ public sealed class ConnectorConfigStore
         try
         {
             if (!File.Exists(ConfigPath)) return null;
+            ConnectorDataAcl.EnsureDirectory(DirectoryPath);
             var json = File.ReadAllText(ConfigPath, Encoding.UTF8);
-            return JsonSerializer.Deserialize<BetterDeskConnectorConfig>(json, JsonOptions);
+            var config = JsonSerializer.Deserialize<BetterDeskConnectorConfig>(json, JsonOptions);
+            if (config is null) return null;
+            return MigrateLegacyIdentity(config);
         }
         catch
         {
@@ -56,9 +59,55 @@ public sealed class ConnectorConfigStore
 
     public void Save(BetterDeskConnectorConfig config)
     {
-        Directory.CreateDirectory(DirectoryPath);
+        ConnectorDataAcl.EnsureDirectory(DirectoryPath);
         var json = JsonSerializer.Serialize(config, JsonOptions);
-        File.WriteAllText(ConfigPath, json, new UTF8Encoding(false));
+        var temp = ConfigPath + ".tmp";
+        File.WriteAllText(temp, json, new UTF8Encoding(false));
+        File.Move(temp, ConfigPath, overwrite: true);
+        ConnectorDataAcl.EnsureFile(ConfigPath);
+    }
+
+    public void Delete()
+    {
+        try { if (File.Exists(ConfigPath)) File.Delete(ConfigPath); } catch { }
+        try { if (File.Exists(StatusPath)) File.Delete(StatusPath); } catch { }
+    }
+
+    public static BetterDeskConnectorConfig CreatePaired(
+        string serverUrl,
+        string deviceId,
+        string deviceName,
+        HostIdentity identity,
+        string fingerprintHex)
+    {
+        return new BetterDeskConnectorConfig(
+            serverUrl.TrimEnd('/'),
+            deviceId,
+            deviceName,
+            ConnectorIdentityProtection.ProtectBase64(identity.ExportPkcs8()),
+            fingerprintHex,
+            Enabled: true,
+            MaxSessions: 4,
+            AllowedAccounts: string.Empty,
+            IdentityKeyProtection: ConnectorIdentityProtection.DpapiMarker);
+    }
+
+    private BetterDeskConnectorConfig MigrateLegacyIdentity(BetterDeskConnectorConfig config)
+    {
+        if (!ConnectorIdentityProtection.IsLegacyPlaintext(config) ||
+            string.IsNullOrWhiteSpace(config.IdentityKeyPkcs8Base64))
+        {
+            return config;
+        }
+
+        var pkcs8 = Convert.FromBase64String(config.IdentityKeyPkcs8Base64);
+        var migrated = config with
+        {
+            IdentityKeyPkcs8Base64 = ConnectorIdentityProtection.ProtectBase64(pkcs8),
+            IdentityKeyProtection = ConnectorIdentityProtection.DpapiMarker
+        };
+        Save(migrated);
+        return migrated;
     }
 
     public static string GenerateDeviceId()
@@ -84,15 +133,30 @@ public sealed class ConnectorStatusStore
     {
         try
         {
-            Directory.CreateDirectory(_store.DirectoryPath);
+            ConnectorDataAcl.EnsureDirectory(_store.DirectoryPath);
             var json = JsonSerializer.Serialize(status with { UpdatedAt = DateTimeOffset.UtcNow }, JsonOptions);
             var temp = _store.StatusPath + ".tmp";
             File.WriteAllText(temp, json, new UTF8Encoding(false));
             File.Move(temp, _store.StatusPath, overwrite: true);
+            ConnectorDataAcl.EnsureFile(_store.StatusPath);
         }
         catch
         {
             // Status snapshots are diagnostic; a write failure must not stop the connector.
+        }
+    }
+
+    public BetterDeskConnectorStatus? Read()
+    {
+        try
+        {
+            if (!File.Exists(_store.StatusPath)) return null;
+            var json = File.ReadAllText(_store.StatusPath, Encoding.UTF8);
+            return JsonSerializer.Deserialize<BetterDeskConnectorStatus>(json, JsonOptions);
+        }
+        catch
+        {
+            return null;
         }
     }
 }
