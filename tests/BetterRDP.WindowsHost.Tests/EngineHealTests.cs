@@ -82,8 +82,65 @@ public sealed class EngineHealTests
             Assert.Contains(rules, rule =>
                 rule.IdentityReference.Value == networkService
                 && rule.AccessControlType == AccessControlType.Allow
-                && rule.FileSystemRights.HasFlag(FileSystemRights.CreateFiles)
-                && rule.InheritanceFlags == InheritanceFlags.None);
+                && rule.InheritanceFlags == InheritanceFlags.None
+                && rule.FileSystemRights.HasFlag(FileSystemRights.CreateFiles));
+        }
+        finally
+        {
+            if (Directory.Exists(temp))
+            {
+                Directory.Delete(temp, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Apply_creates_writable_log_and_apply_but_no_write_on_payload_files()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "BetterRDP-acl-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var dll = Path.Combine(temp, EngineLayout.DllFileName);
+        var ini = Path.Combine(temp, EngineLayout.IniFileName);
+        File.WriteAllText(dll, "x");
+        File.WriteAllText(ini, "x");
+        try
+        {
+            Assert.False(EngineDirectoryAcl.IsApplied(temp));
+            EngineDirectoryAcl.Apply(temp);
+            Assert.True(EngineDirectoryAcl.IsApplied(temp));
+
+            var log = Path.Combine(temp, EngineLayout.LogFileName);
+            var apply = Path.Combine(temp, EngineLayout.ApplyFileName);
+            Assert.True(File.Exists(log));
+            Assert.True(File.Exists(apply));
+
+            var networkService = new SecurityIdentifier(WellKnownSidType.NetworkServiceSid, null);
+            foreach (var writable in new[] { log, apply })
+            {
+                var rules = new FileInfo(writable).GetAccessControl()
+                    .GetAccessRules(true, true, typeof(SecurityIdentifier))
+                    .Cast<FileSystemAccessRule>()
+                    .ToArray();
+                Assert.Contains(rules, rule =>
+                    rule.IdentityReference.Equals(networkService)
+                    && rule.AccessControlType == AccessControlType.Allow
+                    && rule.FileSystemRights.HasFlag(FileSystemRights.Modify));
+            }
+
+            foreach (var readOnly in new[] { dll, ini })
+            {
+                var rules = new FileInfo(readOnly).GetAccessControl()
+                    .GetAccessRules(true, true, typeof(SecurityIdentifier))
+                    .Cast<FileSystemAccessRule>()
+                    .ToArray();
+                Assert.DoesNotContain(rules, rule =>
+                    rule.IdentityReference.Equals(networkService)
+                    && rule.AccessControlType == AccessControlType.Allow
+                    && (rule.FileSystemRights & FileSystemRights.Write) != 0);
+            }
+
+            File.Delete(apply);
+            Assert.False(EngineDirectoryAcl.IsApplied(temp));
         }
         finally
         {

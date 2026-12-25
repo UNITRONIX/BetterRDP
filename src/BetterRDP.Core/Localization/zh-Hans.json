@@ -129,6 +129,7 @@
     "engine.health.build.nosection": "INI 没有适用于此 termsrv 版本的节。",
     "engine.health.build.notapplied": "{version} 已列出，但补丁不在内存中。",
     "engine.health.build.ready": "{version} 已在内存中应用。",
+    "engine.health.build.reason": "引擎报告未应用补丁的原因：{reason}。",
     "engine.health.build.unknown": "termsrv 版本未知。",
     "engine.health.build.version": "termsrv {version}",
     "engine.health.collision.blocking": "阻止性冲突。",

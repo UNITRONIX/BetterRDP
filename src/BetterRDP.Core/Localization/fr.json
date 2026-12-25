@@ -129,6 +129,7 @@
     "engine.health.build.nosection": "L'INI n'a pas de section pour cette version de termsrv.",
     "engine.health.build.notapplied": "{version} est répertoriée, mais le correctif n'est pas en mémoire.",
     "engine.health.build.ready": "{version} est appliquée en mémoire.",
+    "engine.health.build.reason": "Le moteur a indiqué pourquoi aucun correctif n'a été appliqué : {reason}.",
     "engine.health.build.unknown": "La version de termsrv est inconnue.",
     "engine.health.build.version": "termsrv {version}",
     "engine.health.collision.blocking": "Collision bloquante.",

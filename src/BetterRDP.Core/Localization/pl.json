@@ -129,6 +129,7 @@
     "engine.health.build.nosection": "INI nie ma sekcji dla tej kompilacji termsrv.",
     "engine.health.build.notapplied": "{version} jest na liście, ale łata nie jest w pamięci.",
     "engine.health.build.ready": "{version} jest zastosowana w pamięci.",
+    "engine.health.build.reason": "Silnik nie zastosował łaty: {reason}.",
     "engine.health.build.unknown": "Kompilacja termsrv jest nieznana.",
     "engine.health.build.version": "termsrv {version}",
     "engine.health.collision.blocking": "Blokująca kolizja.",

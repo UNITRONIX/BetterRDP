@@ -129,6 +129,7 @@
     "engine.health.build.nosection": "Die INI hat keinen Abschnitt für diesen termsrv-Build.",
     "engine.health.build.notapplied": "{version} ist aufgeführt, aber der Patch ist nicht im Arbeitsspeicher.",
     "engine.health.build.ready": "{version} ist im Arbeitsspeicher angewendet.",
+    "engine.health.build.reason": "Der Motor meldete, warum kein Patch angewendet wurde: {reason}.",
     "engine.health.build.unknown": "Der termsrv-Build ist unbekannt.",
     "engine.health.build.version": "termsrv {version}",
     "engine.health.collision.blocking": "Blockierende Kollision.",

@@ -4,6 +4,7 @@ using BetterRDP.Core.Engine;
 using BetterRDP.Core.Models;
 using BetterRDP.Core.Services;
 using BetterRDP.WindowsHost.Rdp;
+using BetterRDP.WindowsHost.Storage;
 
 namespace BetterRDP.WindowsHost.Engine;
 
@@ -80,10 +81,21 @@ public sealed class SessionHostEngine : ISessionHostEngine
         }
 
         var patchesApplied = false;
+        string? applyFailureReason = null;
         if (EngineLayout.IsOurServiceDll(serviceDll) && iniPath is not null)
         {
-            patchesApplied = ReadPatchesApplied(iniPath);
+            var directory = Path.GetDirectoryName(iniPath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                var report = ReadApplyReport(
+                    Path.Combine(directory, EngineLayout.ApplyFileName),
+                    ProgramDataLayout.SessionEngineApplyPath);
+                patchesApplied = report.Applied;
+                applyFailureReason = report.Reason;
+            }
         }
+
+        TryEnsureEngineDirectoryAcls(filesOnDisk);
 
         var status = Evaluate(
             serviceDll,
@@ -95,7 +107,8 @@ public sealed class SessionHostEngine : ISessionHostEngine
             TermService.IsRunning(),
             windowsRestored,
             collision,
-            patchesApplied);
+            patchesApplied,
+            applyFailureReason);
 
         status = AttachIntegrity(status, filesOnDisk);
         return AttachVersions(status, filesOnDisk);
@@ -166,7 +179,7 @@ public sealed class SessionHostEngine : ISessionHostEngine
         };
     }
 
-    private static bool PathsEqual(string left, string right)
+    internal static bool PathsEqual(string left, string right)
     {
         try
         {
@@ -244,8 +257,16 @@ public sealed class SessionHostEngine : ISessionHostEngine
         DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesDllPath, "update");
 
         var wasLinked = EngineLayout.IsOurServiceDll(TermServiceDllConfig.ReadServiceDll());
-        RefreshProgramFilesFromPayload(payloadDir, payloadDll, payloadIni);
-        EngineDirectoryAcl.Apply(EngineLayout.ProgramFilesEngineDirectory);
+        try
+        {
+            RefreshProgramFilesFromPayload(payloadDir, payloadDll, payloadIni);
+            ApplyEngineAcls();
+        }
+        catch (Exception exception)
+        {
+            RestoreStockAndEnsureRunning(exception);
+            throw;
+        }
 
         if (wasLinked)
         {
@@ -268,7 +289,8 @@ public sealed class SessionHostEngine : ISessionHostEngine
         bool termServiceRunning,
         bool windowsStateRestored = false,
         EngineCollisionReport? collision = null,
-        bool patchesApplied = false)
+        bool patchesApplied = false,
+        string? applyFailureReason = null)
     {
         collision ??= EngineCollisionReport.Empty;
         var healthParts = new List<string>
@@ -438,6 +460,11 @@ public sealed class SessionHostEngine : ISessionHostEngine
             healthParts.Add(covered
                 ? L.Format("engine.health.build.notapplied", ("version", termsrvVersion))
                 : L.Format("engine.health.build.nosection", ("version", termsrvVersion)));
+            if (!string.IsNullOrWhiteSpace(applyFailureReason))
+            {
+                healthParts.Add(L.Format("engine.health.build.reason", ("reason", applyFailureReason)));
+            }
+
             return new EngineStatus(
                 EngineCapability.Unsupported,
                 covered
@@ -472,10 +499,25 @@ public sealed class SessionHostEngine : ISessionHostEngine
     {
         cancellationToken.ThrowIfCancellationRequested();
         PrepareWindowsForInstall();
-        EngineHardening.EnsureSafeToDeploy(EngineLayout.PayloadEngineDirectory(_payloadRoot));
-        WipeInstalledEnginePayloadKeepingStockSnapshot();
-        DeployPayload(cancellationToken);
-        EngineDirectoryAcl.Apply(EngineLayout.ProgramFilesEngineDirectory);
+        var payloadDir = EngineLayout.PayloadEngineDirectory(_payloadRoot);
+        EngineHardening.EnsureSafeToDeploy(payloadDir);
+        ApplyEngineAcls();
+
+        var sameDirectory = PathsEqual(payloadDir, EngineLayout.ProgramFilesEngineDirectory);
+        if (!sameDirectory)
+        {
+            try
+            {
+                WipeInstalledEnginePayloadKeepingStockSnapshot();
+                DeployPayload(cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                RestoreStockAndEnsureRunning(exception);
+                throw;
+            }
+        }
+
         CaptureOriginalWindowsStateIfNeeded();
         LinkEngineAndVerifyOrRollback();
     }
@@ -525,50 +567,96 @@ public sealed class SessionHostEngine : ISessionHostEngine
         var payloadDir = EngineLayout.PayloadEngineDirectory(_payloadRoot);
         var payloadDll = EngineLayout.PayloadDllPath(_payloadRoot);
         var payloadIni = EngineLayout.PayloadIniPath(_payloadRoot);
-        if (File.Exists(payloadDll) && File.Exists(payloadIni))
+        try
         {
-            EngineHardening.EnsureSafeToDeploy(payloadDir);
-            DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesDllPath, "enable-refresh");
-            RefreshProgramFilesFromPayload(payloadDir, payloadDll, payloadIni);
+            if (File.Exists(payloadDll) && File.Exists(payloadIni))
+            {
+                EngineHardening.EnsureSafeToDeploy(payloadDir);
+                DiskPatchGuard.EnsureNotTermsrvOnDisk(EngineLayout.ProgramFilesDllPath, "enable-refresh");
+                RefreshProgramFilesFromPayload(payloadDir, payloadDll, payloadIni);
+            }
+            else
+            {
+                // Re-enable existing Program Files install — still refuse tampered payloads.
+                EngineHardening.EnsureSafeToDeploy(EngineLayout.ProgramFilesEngineDirectory);
+            }
         }
-        else
+        catch (Exception exception)
         {
-            // Re-enable existing Program Files install — still refuse tampered payloads.
-            EngineHardening.EnsureSafeToDeploy(EngineLayout.ProgramFilesEngineDirectory);
+            RestoreStockAndEnsureRunning(exception);
+            throw;
         }
 
+        ApplyEngineAcls();
         CaptureOriginalWindowsStateIfNeeded();
         LinkEngineAndVerifyOrRollback();
     }
 
     private void LinkEngineAndVerifyOrRollback()
     {
-        PointServiceDllAtEngine();
         try
         {
+            ApplyEngineAcls();
+            PointServiceDllAtEngine();
             TermService.Restart();
             VerifyEngineLinked();
         }
         catch (Exception exception)
         {
-            try
+            RestoreStockAndEnsureRunning(exception);
+            if (exception is IOException or UnauthorizedAccessException)
             {
-                TermServiceDllConfig.RestoreDefaultTermsrv();
-                TermService.Restart();
-            }
-            catch (Exception restoreException)
-            {
-                throw new HostOperationException(
-                    L.Format(
-                        "engine.link.restorefailed",
-                        ("detail", exception.Message),
-                        ("expected", restoreException.Message)),
-                    exception);
+                throw;
             }
 
             throw new HostOperationException(
                 L.Format("engine.link.startfailed", ("detail", exception.Message)),
                 exception);
+        }
+    }
+
+    private static void ApplyEngineAcls()
+    {
+        EngineDirectoryAcl.Apply(EngineLayout.ProgramFilesEngineDirectory);
+        EngineDirectoryAcl.Apply(ProgramDataLayout.SessionEngineDirectory);
+    }
+
+    private static void TryEnsureEngineDirectoryAcls(bool filesOnDisk)
+    {
+        if (!filesOnDisk)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!EngineDirectoryAcl.IsApplied(EngineLayout.ProgramFilesEngineDirectory)
+                || !EngineDirectoryAcl.IsApplied(ProgramDataLayout.SessionEngineDirectory))
+            {
+                ApplyEngineAcls();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Status refresh stays read-only when ACL repair is not permitted; Enable surfaces the failure.
+        }
+    }
+
+    private static void RestoreStockAndEnsureRunning(Exception failure)
+    {
+        try
+        {
+            TermServiceDllConfig.RestoreDefaultTermsrv();
+            TermService.Restart();
+        }
+        catch (Exception restoreException)
+        {
+            throw new HostOperationException(
+                L.Format(
+                    "engine.link.restorefailed",
+                    ("expected", TermServiceDllConfig.DefaultTermsrvPath),
+                    ("detail", failure.Message + " · " + restoreException.Message)),
+                failure);
         }
     }
 
@@ -927,27 +1015,32 @@ public sealed class SessionHostEngine : ISessionHostEngine
         return healthyWhenOk ? EngineHealth.Healthy : EngineHealth.Degraded;
     }
 
-    private static bool ReadPatchesApplied(string iniPath)
+    internal static (bool Applied, string? Reason) ReadApplyReport(string primaryPath, string fallbackPath)
     {
-        var directory = Path.GetDirectoryName(iniPath);
-        if (string.IsNullOrEmpty(directory))
-        {
-            return false;
-        }
-
-        var path = Path.Combine(directory, EngineLayout.ApplyFileName);
         try
         {
-            if (!File.Exists(path))
+            var primary = File.Exists(primaryPath) ? new FileInfo(primaryPath) : null;
+            var fallback = !string.IsNullOrWhiteSpace(fallbackPath) && File.Exists(fallbackPath)
+                ? new FileInfo(fallbackPath)
+                : null;
+            var chosen = primary is null
+                ? fallback
+                : fallback is null
+                    ? primary
+                    : fallback.LastWriteTimeUtc > primary.LastWriteTimeUtc
+                        ? fallback
+                        : primary;
+            if (chosen is null)
             {
-                return false;
+                return (false, null);
             }
 
-            return EngineApplyResult.IsApplied(File.ReadAllText(path));
+            var text = File.ReadAllText(chosen.FullName);
+            return (EngineApplyResult.IsApplied(text), EngineApplyResult.ReadReason(text));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return (false, null);
         }
     }
 

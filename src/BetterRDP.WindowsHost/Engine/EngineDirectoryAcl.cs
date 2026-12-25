@@ -26,6 +26,17 @@ public static class EngineDirectoryAcl
         Grant(security, WellKnownSidType.NetworkServiceSid, FileSystemRights.CreateFiles, InheritanceFlags.None);
         dirInfo.SetAccessControl(security);
 
+        // Create writable placeholders first so NetworkService gets Modify on them before the
+        // native wrapper (running as NetworkService) creates them itself.
+        foreach (var name in new[] { EngineLayout.LogFileName, EngineLayout.ApplyFileName })
+        {
+            var path = Path.Combine(directory, name);
+            if (!File.Exists(path))
+            {
+                using var placeholder = File.Create(path);
+            }
+        }
+
         foreach (var file in Directory.EnumerateFiles(directory))
         {
             var info = new FileInfo(file);
@@ -41,6 +52,59 @@ public static class EngineDirectoryAcl
 
             Grant(fileSecurity, WellKnownSidType.NetworkServiceSid, serviceRights, InheritanceFlags.None);
             info.SetAccessControl(fileSecurity);
+        }
+    }
+
+    /// <summary>True when the directory and its log/apply files already carry the service ACLs.</summary>
+    public static bool IsApplied(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        var networkService = new SecurityIdentifier(WellKnownSidType.NetworkServiceSid, null);
+        try
+        {
+            var dirSecurity = new DirectoryInfo(directory).GetAccessControl();
+            var dirRules = dirSecurity.GetAccessRules(true, true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .ToArray();
+            if (!dirRules.Any(rule =>
+                    rule.IdentityReference.Equals(networkService)
+                    && rule.AccessControlType == AccessControlType.Allow
+                    && rule.FileSystemRights.HasFlag(FileSystemRights.CreateFiles)
+                    && rule.InheritanceFlags == InheritanceFlags.None))
+            {
+                return false;
+            }
+
+            foreach (var name in new[] { EngineLayout.LogFileName, EngineLayout.ApplyFileName })
+            {
+                var path = Path.Combine(directory, name);
+                if (!File.Exists(path))
+                {
+                    return false;
+                }
+
+                var fileRules = new FileInfo(path).GetAccessControl()
+                    .GetAccessRules(true, true, typeof(SecurityIdentifier))
+                    .Cast<FileSystemAccessRule>()
+                    .ToArray();
+                if (!fileRules.Any(rule =>
+                        rule.IdentityReference.Equals(networkService)
+                        && rule.AccessControlType == AccessControlType.Allow
+                        && rule.FileSystemRights.HasFlag(FileSystemRights.Modify)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

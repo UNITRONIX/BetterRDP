@@ -129,6 +129,7 @@
     "engine.health.build.nosection": "L'INI non ha una sezione per questa build di termsrv.",
     "engine.health.build.notapplied": "{version} è nell'elenco, ma la patch non è in memoria.",
     "engine.health.build.ready": "{version} è applicata in memoria.",
+    "engine.health.build.reason": "Il motore ha indicato perché non è stata applicata alcuna patch: {reason}.",
     "engine.health.build.unknown": "La build di termsrv è sconosciuta.",
     "engine.health.build.version": "termsrv {version}",
     "engine.health.collision.blocking": "Collisione bloccante.",

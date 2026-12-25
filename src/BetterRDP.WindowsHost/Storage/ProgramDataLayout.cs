@@ -26,6 +26,15 @@ public static class ProgramDataLayout
     /// <summary>Written by the service so the GUI can prove it is alive without a second IPC channel.</summary>
     public static string HeartbeatPath => Path.Combine(StateDirectory, "heartbeat.json");
 
+    /// <summary>Fallback directory the native engine writes to when its module folder is not writable.</summary>
+    public static string SessionEngineDirectory => Path.Combine(Root, "SessionEngine");
+
+    public static string SessionEngineApplyPath
+        => Path.Combine(SessionEngineDirectory, "BetterRDP.SessionEngine.apply");
+
+    public static string SessionEngineLogPath
+        => Path.Combine(SessionEngineDirectory, "BetterRDP.SessionEngine.log");
+
     /// <summary>
     /// Creates the tree and its access rules. Idempotent and best-effort: a Viewer-mode process cannot
     /// harden ACLs it does not own, and startup must not fail over a permissions detail.
