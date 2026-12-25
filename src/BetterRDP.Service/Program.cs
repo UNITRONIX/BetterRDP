@@ -12,6 +12,8 @@ builder.Services.Configure<HostOptions>(options =>
 {
     options.ShutdownTimeout = TimeSpan.FromSeconds(15);
 });
-builder.Services.AddSingleton<IAppLog, FileAppLog>();
+// Warnings and errors also reach the Application event log: a headless service that cannot write
+// ProgramData has no other way to tell anybody that nothing is being enforced.
+builder.Services.AddSingleton<IAppLog>(new WindowsEventLogSink(FileAppLog.ForService()));
 builder.Services.AddHostedService<RdpKeepAliveWorker>();
 builder.Build().Run();

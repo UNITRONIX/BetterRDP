@@ -15,7 +15,7 @@ public static class WindowsHostServiceCollectionExtensions
 {
     public static IServiceCollection AddBetterRdpWindowsHost(this IServiceCollection services)
     {
-        services.AddSingleton<IAppLog, FileAppLog>();
+        services.AddSingleton<IAppLog>(FileAppLog.ForHost());
         services.AddSingleton<OperatorSessionService>();
         services.AddSingleton<IOperatorSession>(sp => sp.GetRequiredService<OperatorSessionService>());
         services.AddSingleton<ISessionMonitor, WtsSessionMonitor>();
@@ -25,6 +25,7 @@ public static class WindowsHostServiceCollectionExtensions
         services.AddSingleton<ISessionHostEngine, SessionHostEngine>();
         services.AddSingleton<IRdpUserDirectory, RemoteDesktopUsersDirectory>();
         services.AddSingleton<IAppSettingsStore, JsonAppSettingsStore>();
+        services.AddSingleton<IHostPolicyStore>(sp => new MachinePolicyStore(sp.GetRequiredService<IAppLog>()));
         services.AddSingleton<IStartupRegistration, ServiceStartupRegistration>();
         services.AddSingleton<IRdpListenerConfig, RegistryRdpListenerConfig>();
         return services;
